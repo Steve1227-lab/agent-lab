@@ -1,0 +1,9 @@
+# 数据准备可选依赖（核心 agent-lab 代码不依赖这些包）
+# 安装：python -m pip install -r requirements-data.txt
+pyarrow>=15
+huggingface_hub>=0.20
+requests>=2.28
+tqdm>=4.60
+# 以下为可选：仅在需要时安装
+# datasets>=2.14
+# modelscope>=1.9

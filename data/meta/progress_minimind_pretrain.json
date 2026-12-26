@@ -1,0 +1,9 @@
+{
+  "source": "minimind_pretrain",
+  "file_index": 0,
+  "offset": 169480419,
+  "samples": 332617,
+  "est_tokens": 50000022,
+  "done": false,
+  "updated_at": "2026-12-26T16:56:25.685987+00:00"
+}

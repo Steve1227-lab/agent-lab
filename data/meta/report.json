@@ -1,0 +1,219 @@
+{
+  "updated_at": "2026-12-26T17:30:15.935258+00:00",
+  "inputs": [
+    "data/interim/agenttrove.jsonl",
+    "data/interim/apigen_mt_5k.jsonl",
+    "data/interim/chinese_cosmopedia.jsonl",
+    "data/interim/chinese_fineweb_edu.jsonl",
+    "data/interim/minimind_pretrain.jsonl",
+    "data/interim/miniyuanyuan.jsonl",
+    "data/interim/skypile.jsonl",
+    "data/interim/smoltalk_chinese.jsonl",
+    "data/interim/synth_tools.jsonl",
+    "data/interim/tinybrain.jsonl",
+    "data/interim/tinystories_en.jsonl",
+    "data/interim/tinystories_zh.jsonl",
+    "data/interim/tool_use_dpo_100k.jsonl",
+    "data/interim/ultradata_sft_agent.jsonl",
+    "data/interim/whiteswan_agentic_a1.jsonl"
+  ],
+  "total_seen": 1018597,
+  "total_kept": 1003089,
+  "kept_pretrain": 936322,
+  "kept_sft_general": 46446,
+  "kept_sft_tools": 20321,
+  "dedup_rate": 0.012932,
+  "drop_reasons": {
+    "safety": 1630,
+    "too_long": 1,
+    "duplicate_near": 1750,
+    "invalid_tool_call": 300,
+    "duplicate_exact": 11423,
+    "unsafe_tool_arg": 402,
+    "empty_message": 2
+  },
+  "sources": {
+    "agenttrove": {
+      "seen": 3245,
+      "kept": 3237,
+      "dropped": 8,
+      "drop_reasons": {
+        "safety": 6,
+        "too_long": 1,
+        "duplicate_near": 1
+      },
+      "est_tokens": 19911062
+    },
+    "apigen_mt_5k": {
+      "seen": 3195,
+      "kept": 2774,
+      "dropped": 421,
+      "drop_reasons": {
+        "duplicate_near": 121,
+        "invalid_tool_call": 300
+      },
+      "est_tokens": 8624879
+    },
+    "baike": {
+      "seen": 10605,
+      "kept": 10590,
+      "dropped": 15,
+      "drop_reasons": {
+        "safety": 15
+      },
+      "est_tokens": 27584506
+    },
+    "blog": {
+      "seen": 2037,
+      "kept": 2032,
+      "dropped": 5,
+      "drop_reasons": {
+        "safety": 5
+      },
+      "est_tokens": 5813888
+    },
+    "chinese_fineweb_edu": {
+      "seen": 29179,
+      "kept": 28180,
+      "dropped": 999,
+      "drop_reasons": {
+        "safety": 999
+      },
+      "est_tokens": 38407468
+    },
+    "knowledge qa": {
+      "seen": 2234,
+      "kept": 2229,
+      "dropped": 5,
+      "drop_reasons": {
+        "safety": 5
+      },
+      "est_tokens": 5799160
+    },
+    "minimind_pretrain": {
+      "seen": 332617,
+      "kept": 332484,
+      "dropped": 133,
+      "drop_reasons": {
+        "safety": 133
+      },
+      "est_tokens": 49984406
+    },
+    "miniyuanyuan": {
+      "seen": 443344,
+      "kept": 443342,
+      "dropped": 2,
+      "drop_reasons": {
+        "safety": 2
+      },
+      "est_tokens": 29999909
+    },
+    "skypile": {
+      "seen": 34834,
+      "kept": 33248,
+      "dropped": 1586,
+      "drop_reasons": {
+        "safety": 183,
+        "duplicate_exact": 1299,
+        "duplicate_near": 104
+      },
+      "est_tokens": 28484670
+    },
+    "smoltalk_chinese": {
+      "seen": 39876,
+      "kept": 39699,
+      "dropped": 177,
+      "drop_reasons": {
+        "safety": 177
+      },
+      "est_tokens": 49930440
+    },
+    "synth_tools": {
+      "seen": 10000,
+      "kept": 8275,
+      "dropped": 1725,
+      "drop_reasons": {
+        "duplicate_exact": 221,
+        "duplicate_near": 1504
+      },
+      "est_tokens": 761028
+    },
+    "tinybrain": {
+      "seen": 38021,
+      "kept": 37913,
+      "dropped": 108,
+      "drop_reasons": {
+        "safety": 91,
+        "duplicate_near": 16,
+        "duplicate_exact": 1
+      },
+      "est_tokens": 79445459
+    },
+    "tinystories_en": {
+      "seen": 36515,
+      "kept": 36415,
+      "dropped": 100,
+      "drop_reasons": {
+        "duplicate_exact": 100
+      },
+      "est_tokens": 7970255
+    },
+    "tinystories_zh": {
+      "seen": 9717,
+      "kept": 9713,
+      "dropped": 4,
+      "drop_reasons": {
+        "safety": 4
+      },
+      "est_tokens": 14997320
+    },
+    "tool_use_dpo_100k": {
+      "seen": 10000,
+      "kept": 23,
+      "dropped": 9977,
+      "drop_reasons": {
+        "unsafe_tool_arg": 382,
+        "duplicate_exact": 9595
+      },
+      "est_tokens": 1789
+    },
+    "toolmind_graphsyn": {
+      "seen": 8000,
+      "kept": 7973,
+      "dropped": 27,
+      "drop_reasons": {
+        "safety": 8,
+        "empty_message": 2,
+        "duplicate_exact": 7,
+        "unsafe_tool_arg": 10
+      },
+      "est_tokens": 2921622
+    },
+    "wiki": {
+      "seen": 178,
+      "kept": 176,
+      "dropped": 2,
+      "drop_reasons": {
+        "safety": 2
+      },
+      "est_tokens": 687387
+    },
+    "xlam": {
+      "seen": 5000,
+      "kept": 4786,
+      "dropped": 214,
+      "drop_reasons": {
+        "duplicate_exact": 200,
+        "unsafe_tool_arg": 10,
+        "duplicate_near": 4
+      },
+      "est_tokens": 332242
+    }
+  },
+  "outputs": {
+    "pretrain": "data/processed/pretrain.jsonl",
+    "general": "data/processed/sft_general.jsonl",
+    "tools": "data/processed/sft_tools.jsonl"
+  },
+  "elapsed_sec": 228.9
+}

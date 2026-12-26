@@ -1,0 +1,525 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-26T17:26:20.676161+00:00",
+  "project": "agent-lab",
+  "description": "全源数据登记表：记录名称、平台、许可、字段、预计 token、配额、优先级与启用状态。",
+  "sources": [
+    {
+      "name": "tinybrain",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "modelscope",
+      "repo": "caiwangzsnm/tinybrain-dataset",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "text",
+        "source",
+        "category",
+        "license",
+        "quality",
+        "est_tokens"
+      ],
+      "format": "parquet",
+      "adapter": "text_parquet",
+      "files": [
+        {
+          "path": "pretrain_nano.parquet",
+          "url": "https://www.modelscope.cn/api/v1/datasets/caiwangzsnm/tinybrain-dataset/repo?Revision=master&FilePath=pretrain_nano.parquet",
+          "cache": "data/raw/files/tinybrain/pretrain_nano.parquet"
+        }
+      ],
+      "est_tokens": 200000000,
+      "quota_tokens": 80000000,
+      "quota_samples": null,
+      "priority": 1,
+      "enabled": true,
+      "notes": "tinybrain 预训练语料较小档（pretrain_nano），按配额抽样，不整包塞入训练。"
+    },
+    {
+      "name": "minimind_pretrain",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "jingyaogong/minimind_dataset",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "text"
+      ],
+      "format": "jsonl",
+      "adapter": "text_jsonl",
+      "files": [
+        {
+          "path": "pretrain_t2t_mini.jsonl",
+          "url": "https://hf-mirror.com/datasets/jingyaogong/minimind_dataset/resolve/main/pretrain_t2t_mini.jsonl"
+        }
+      ],
+      "est_tokens": 400000000,
+      "quota_tokens": 50000000,
+      "quota_samples": null,
+      "priority": 1,
+      "enabled": true,
+      "notes": "MiniMind 清洗后高质量预训练语料（mini 档），流式抽样。"
+    },
+    {
+      "name": "tinystories_en",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "roneneldan/TinyStories",
+      "license": "CDLA-Sharing-1.0（以仓库说明为准）",
+      "fields": [
+        "text"
+      ],
+      "format": "txt",
+      "adapter": "tinystories_txt",
+      "files": [
+        {
+          "path": "TinyStories-valid.txt",
+          "url": "https://hf-mirror.com/datasets/roneneldan/TinyStories/resolve/main/TinyStories-valid.txt"
+        },
+        {
+          "path": "TinyStories-train.txt",
+          "url": "https://hf-mirror.com/datasets/roneneldan/TinyStories/resolve/main/TinyStories-train.txt"
+        }
+      ],
+      "est_tokens": 400000000,
+      "quota_tokens": 8000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "英文 TinyStories，文档以 <|endoftext|> 分隔。"
+    },
+    {
+      "name": "tinystories_zh",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "fzmnm/TinyStories-zh-3",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "text",
+        "id",
+        "title"
+      ],
+      "format": "parquet",
+      "adapter": "text_parquet",
+      "files": [
+        {
+          "path": "data/train.parquet",
+          "url": "https://hf-mirror.com/datasets/fzmnm/TinyStories-zh-3/resolve/main/data/train.parquet",
+          "cache": "data/raw/files/tinystories_zh/train.parquet"
+        }
+      ],
+      "est_tokens": 30000000,
+      "quota_tokens": 15000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "中文 TinyStories，用于小模型语言结构学习。"
+    },
+    {
+      "name": "chinese_fineweb_edu",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "opencsg/chinese-fineweb-edu",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "text"
+      ],
+      "format": "parquet",
+      "adapter": "text_parquet",
+      "files": [
+        {
+          "path": "tele/00117.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00117.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele_00117.parquet"
+        }
+      ],
+      "est_tokens": 60000000,
+      "quota_tokens": 40000000,
+      "quota_samples": null,
+      "priority": 1,
+      "enabled": true,
+      "notes": "OpenCSG Chinese Fineweb-Edu 单个分片，流式抽样。"
+    },
+    {
+      "name": "chinese_cosmopedia",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "opencsg/chinese-cosmopedia",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "text",
+        "score",
+        "source",
+        "data_format"
+      ],
+      "format": "parquet",
+      "adapter": "text_parquet",
+      "files": [
+        {
+          "path": "data/00057.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00057.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00057.parquet"
+        }
+      ],
+      "est_tokens": 120000000,
+      "quota_tokens": 40000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "OpenCSG Chinese Cosmopedia 单个分片，按配额抽样。"
+    },
+    {
+      "name": "smoltalk_chinese",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "opencsg/smoltalk-chinese",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "conversations",
+        "system_prompt_key",
+        "classify",
+        "difficulty"
+      ],
+      "format": "parquet",
+      "adapter": "conversations_parquet",
+      "files": [
+        {
+          "path": "safe.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/safe.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/safe.parquet"
+        },
+        {
+          "path": "coding.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/coding.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/coding.parquet"
+        },
+        {
+          "path": "math23k_zh_fixed.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/math23k_zh_fixed.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/math23k_zh_fixed.parquet"
+        },
+        {
+          "path": "summary.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/summary.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/summary.parquet"
+        },
+        {
+          "path": "advice-seeking.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/advice-seeking.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/advice-seeking.parquet"
+        },
+        {
+          "path": "everyday.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/everyday.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/everyday.parquet"
+        },
+        {
+          "path": "creative-writing.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/creative-writing.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/creative-writing.parquet"
+        },
+        {
+          "path": "information-seeking.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/information-seeking.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/information-seeking.parquet"
+        },
+        {
+          "path": "rewrite.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/rewrite.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/rewrite.parquet"
+        },
+        {
+          "path": "format-constrain.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/format-constrain.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/format-constrain.parquet"
+        }
+      ],
+      "est_tokens": 60000000,
+      "quota_tokens": 50000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "OpenCSG Smoltalk-Chinese 子集，作为通用对话 SFT 数据；配额调高以保持通用对话占比 60%–70%。"
+    },
+    {
+      "name": "skypile",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "Skywork/SkyPile-150B",
+      "license": "Skywork Community License（以仓库许可协议为准）",
+      "fields": [
+        "text"
+      ],
+      "format": "jsonl",
+      "adapter": "text_jsonl",
+      "files": [
+        {
+          "path": "data/2020-40_zh_head_0000.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0000.jsonl"
+        }
+      ],
+      "est_tokens": 400000000,
+      "quota_tokens": 30000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "SkyPile 中文预训练集，流式读取前若干 MB，达到配额即停止。"
+    },
+    {
+      "name": "miniyuanyuan",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "ChuckleNT/MiniYuanYuan-MiniMind-Pretrain",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "text"
+      ],
+      "format": "jsonl",
+      "adapter": "text_jsonl",
+      "files": [
+        {
+          "path": "pretrain_miniyuanyuan_raw.jsonl",
+          "url": "https://hf-mirror.com/datasets/ChuckleNT/MiniYuanYuan-MiniMind-Pretrain/resolve/main/pretrain_miniyuanyuan_raw.jsonl"
+        }
+      ],
+      "est_tokens": 200000000,
+      "quota_tokens": 30000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "MiniYuanYuan 中文预训练语料，流式抽样。"
+    },
+    {
+      "name": "cci3_hq",
+      "layer": "A",
+      "kind": "pretrain_text",
+      "platform": "huggingface",
+      "repo": "BAAI/CCI3-HQ",
+      "license": "受限访问（需申请授权）",
+      "fields": [
+        "text"
+      ],
+      "format": "jsonl",
+      "adapter": "text_jsonl",
+      "files": [],
+      "est_tokens": 500000000,
+      "quota_tokens": 40000000,
+      "quota_samples": null,
+      "priority": 4,
+      "enabled": false,
+      "notes": "仓库为受限访问，未授权无法下载，默认跳过；获得授权后可启用并补充文件地址。"
+    },
+    {
+      "name": "agenttrove",
+      "layer": "B",
+      "kind": "tool_chat",
+      "platform": "huggingface",
+      "repo": "open-thoughts/AgentTrove",
+      "license": "Apache-2.0",
+      "fields": [
+        "conversations",
+        "original_source",
+        "original_teacher",
+        "trial_name"
+      ],
+      "format": "parquet",
+      "adapter": "agenttrove_parquet",
+      "files": [
+        {
+          "path": "data/train-00001-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00001-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00001-of-00038.parquet"
+        }
+      ],
+      "est_tokens": 300000000,
+      "quota_tokens": 20000000,
+      "quota_samples": 5000,
+      "priority": 1,
+      "enabled": true,
+      "notes": "AgentTrove 单分片前 5000 条轨迹，过滤后统一格式。"
+    },
+    {
+      "name": "ultradata_sft_agent",
+      "layer": "B",
+      "kind": "tool_chat",
+      "platform": "huggingface",
+      "repo": "openbmb/UltraData-SFT-Agent-2609",
+      "license": "Apache-2.0（以仓库 LICENSE 为准）",
+      "fields": [
+        "uuid",
+        "messages",
+        "tools",
+        "source",
+        "domain"
+      ],
+      "format": "jsonl",
+      "adapter": "ultradata_jsonl",
+      "files": [
+        {
+          "path": "data/Tool_Use/Tool_Use_part-5-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-5-of-9.jsonl"
+        }
+      ],
+      "est_tokens": 80000000,
+      "quota_tokens": 12000000,
+      "quota_samples": 8000,
+      "priority": 1,
+      "enabled": true,
+      "notes": "UltraData-SFT-Agent 的 Tool_Use 子集，流式抽样。"
+    },
+    {
+      "name": "apigen_mt_5k",
+      "layer": "B",
+      "kind": "tool_chat",
+      "platform": "huggingface",
+      "repo": "Salesforce/APIGen-MT-5k",
+      "license": "CC-BY-4.0（以仓库说明为准）",
+      "fields": [
+        "conversations",
+        "tools",
+        "system"
+      ],
+      "format": "json_array",
+      "adapter": "apigen_json",
+      "files": [
+        {
+          "path": "apigen-mt_5k.json",
+          "url": "https://hf-mirror.com/datasets/Salesforce/APIGen-MT-5k/resolve/main/apigen-mt_5k.json"
+        }
+      ],
+      "est_tokens": 15000000,
+      "quota_tokens": 10000000,
+      "quota_samples": 5000,
+      "priority": 2,
+      "enabled": true,
+      "notes": "APIGen 经过验证的函数调用数据，流式解析 JSON 数组。"
+    },
+    {
+      "name": "tool_use_dpo_100k",
+      "layer": "B",
+      "kind": "tool_chat",
+      "platform": "huggingface",
+      "repo": "stindardlogic/tool-use-dpo-100k",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "prompt",
+        "chosen",
+        "rejected",
+        "metadata",
+        "id"
+      ],
+      "format": "jsonl",
+      "adapter": "tool_dpo_jsonl",
+      "files": [
+        {
+          "path": "tool-use-dpo-100k.jsonl",
+          "url": "https://hf-mirror.com/datasets/stindardlogic/tool-use-dpo-100k/resolve/main/tool-use-dpo-100k.jsonl"
+        }
+      ],
+      "est_tokens": 5000000,
+      "quota_tokens": 4000000,
+      "quota_samples": 10000,
+      "priority": 3,
+      "enabled": true,
+      "notes": "工具使用偏好数据，取 prompt+chosen 转为工具对话样本；该数据集存在大量重复行，去重后唯一 prompt/chosen 对很少。"
+    },
+    {
+      "name": "whiteswan_agentic_a1",
+      "layer": "B",
+      "kind": "tool_chat",
+      "platform": "huggingface",
+      "repo": "ankushthakurr09/whiteswan_agentic_A1",
+      "license": "公开数据集，具体许可以仓库说明为准",
+      "fields": [
+        "messages",
+        "source",
+        "category"
+      ],
+      "format": "jsonl",
+      "adapter": "whiteswan_jsonl",
+      "files": [
+        {
+          "path": "raw_data/preprocessed/whiteswan_xlam_25k_clean.jsonl",
+          "url": "https://hf-mirror.com/datasets/ankushthakurr09/whiteswan_agentic_A1/resolve/main/raw_data/preprocessed/whiteswan_xlam_25k_clean.jsonl"
+        }
+      ],
+      "est_tokens": 5000000,
+      "quota_tokens": 4000000,
+      "quota_samples": 5000,
+      "priority": 3,
+      "enabled": true,
+      "notes": "whiteswan agentic 工具调用数据，只抽样子集。"
+    },
+    {
+      "name": "synth_tools",
+      "layer": "C",
+      "kind": "tool_chat",
+      "platform": "local",
+      "repo": "scripts/gen_synth_tools.py",
+      "license": "本地生成，无第三方版权",
+      "fields": [
+        "messages",
+        "tools",
+        "meta"
+      ],
+      "format": "jsonl",
+      "adapter": "local_generated",
+      "files": [],
+      "est_tokens": 8000000,
+      "quota_tokens": 8000000,
+      "quota_samples": 10000,
+      "priority": 1,
+      "enabled": true,
+      "notes": "本地合成工具调用与通用对话样本，由 gen_synth_tools.py 生成到 data/interim/synth_tools.jsonl。"
+    },
+    {
+      "name": "distill_offline",
+      "layer": "C",
+      "kind": "tool_chat",
+      "platform": "local",
+      "repo": "scripts/distill_offline.py",
+      "license": "本地生成，无第三方版权",
+      "fields": [
+        "messages",
+        "tools",
+        "meta"
+      ],
+      "format": "jsonl",
+      "adapter": "local_generated",
+      "files": [],
+      "est_tokens": 3000000,
+      "quota_tokens": 3000000,
+      "quota_samples": 3000,
+      "priority": 2,
+      "enabled": false,
+      "notes": "可选离线蒸馏；需本机教师模型或 OpenAI 兼容接口，未配置时跳过。"
+    },
+    {
+      "name": "legacy_logs",
+      "layer": "C",
+      "kind": "tool_chat",
+      "platform": "local",
+      "repo": "无",
+      "license": "需脱敏确认",
+      "fields": [
+        "messages"
+      ],
+      "format": "jsonl",
+      "adapter": "local_generated",
+      "files": [],
+      "est_tokens": 0,
+      "quota_tokens": 0,
+      "quota_samples": 0,
+      "priority": 4,
+      "enabled": false,
+      "notes": "旧项目脱敏日志；来源不干净或不可用时直接放弃，默认跳过。"
+    }
+  ]
+}

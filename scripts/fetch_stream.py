@@ -1,0 +1,930 @@
+"""流式下载 / 抽样 / 断点续传。
+
+特性：
+- 读取 data/meta/catalog.json 中登记的源，按配额（token / 样本）流式抽样。
+- 支持 HTTP 流式读取（jsonl / txt / JSON 数组）与本地 parquet 分批读取。
+- 每个源保存进度文件 data/meta/progress_<source>.json，可断点续传。
+- 同时写出原始抽样 data/raw/<source>.jsonl 与统一格式 data/interim/<source>.jsonl。
+- 缺少可选依赖（pyarrow / requests）或无法联网时给出清晰提示，并退回读取
+  data/raw/files/<source>/ 下的本地 JSONL 文件。
+
+用法：
+    python scripts/fetch_stream.py --source tinybrain --resume
+    python scripts/fetch_stream.py --source all --resume
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import codecs
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    import requests
+except ImportError:  # pragma: no cover - 环境缺依赖时走本地回退
+    requests = None
+
+try:
+    import pyarrow.parquet as pq
+except ImportError:  # pragma: no cover
+    pq = None
+
+_CJK_RE = re.compile(r"[\u3400-\u9fff]")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def estimate_tokens(text: str) -> int:
+    if not text:
+        return 0
+    cjk = len(_CJK_RE.findall(text))
+    other = len(text) - cjk
+    return cjk + max(1, other // 4)
+
+
+def record_tokens(rec: dict) -> int:
+    if "text" in rec:
+        return estimate_tokens(rec.get("text") or "")
+    total = 0
+    for m in rec.get("messages") or []:
+        total += estimate_tokens(str(m.get("content") or ""))
+    return total
+
+
+# ---------------- HTTP 流式读取 ----------------
+
+def _require_requests() -> None:
+    if requests is None:
+        raise RuntimeError(
+            "缺少可选依赖 requests。请安装 requirements-data.txt 中的依赖，"
+            "或把原始文件放到 data/raw/files/<source>/ 下后使用本地回退。"
+        )
+
+
+def _http_get(url: str, headers: dict, timeout: int, stream: bool = True, retries: int = 6):
+    """带退避重试的 GET，遇到 429/5xx 时等待后重试。"""
+    _require_requests()
+    last_err = None
+    for attempt in range(retries):
+        try:
+            r = requests.get(url, headers=headers, timeout=timeout, stream=stream)
+            if r.status_code in (429, 500, 502, 503, 504):
+                retry_after = r.headers.get("Retry-After")
+                wait = float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit() else min(30, 4 * (attempt + 1))
+                r.close()
+                print(f"  HTTP {r.status_code}，{wait:.0f}s 后重试（第 {attempt + 1}/{retries} 次）")
+                time.sleep(wait)
+                continue
+            r.raise_for_status()
+            return r
+        except Exception as e:
+            last_err = e
+            wait = min(30, 4 * (attempt + 1))
+            print(f"  请求失败（{e}），{wait:.0f}s 后重试（第 {attempt + 1}/{retries} 次）")
+            time.sleep(wait)
+    raise RuntimeError(f"请求多次失败: {last_err}")
+
+
+def iter_http_lines(url: str, start_offset: int = 0, chunk_size: int = 1 << 16, timeout: int = 60):
+    """逐行读取 HTTP 文本，产出 (line_bytes, next_offset)。支持 Range 断点续传。"""
+    _require_requests()
+    headers = {"Range": f"bytes={start_offset}-"} if start_offset > 0 else {}
+    r = _http_get(url, headers, timeout, stream=True)
+    try:
+        skip = start_offset if (start_offset > 0 and r.status_code == 200) else 0
+        buf = b""
+        pos = 0 if skip > 0 else start_offset
+        for chunk in r.iter_content(chunk_size=chunk_size):
+            if not chunk:
+                continue
+            if skip > 0:
+                if len(chunk) <= skip:
+                    skip -= len(chunk)
+                    pos += len(chunk)
+                    continue
+                chunk = chunk[skip:]
+                pos += skip
+                skip = 0
+            buf += chunk
+            while True:
+                idx = buf.find(b"\n")
+                if idx < 0:
+                    break
+                line = buf[:idx]
+                buf = buf[idx + 1:]
+                pos += len(line) + 1
+                yield line, pos
+        if buf:
+            yield buf, pos + len(buf)
+    finally:
+        r.close()
+
+
+def iter_http_docs(url: str, start_offset: int = 0, sep: bytes = b"<|endoftext|>",
+                   chunk_size: int = 1 << 16, timeout: int = 60):
+    """按分隔符切分文档流，产出 (doc_bytes, next_offset)。"""
+    _require_requests()
+    headers = {"Range": f"bytes={start_offset}-"} if start_offset > 0 else {}
+    r = _http_get(url, headers, timeout, stream=True)
+    try:
+        skip = start_offset if (start_offset > 0 and r.status_code == 200) else 0
+        buf = b""
+        pos = 0 if skip > 0 else start_offset
+        for chunk in r.iter_content(chunk_size=chunk_size):
+            if not chunk:
+                continue
+            if skip > 0:
+                if len(chunk) <= skip:
+                    skip -= len(chunk)
+                    pos += len(chunk)
+                    continue
+                chunk = chunk[skip:]
+                pos += skip
+                skip = 0
+            buf += chunk
+            while True:
+                idx = buf.find(sep)
+                if idx < 0:
+                    break
+                doc = buf[:idx]
+                buf = buf[idx + len(sep):]
+                pos += idx + len(sep)
+                yield doc, pos
+        if buf.strip():
+            yield buf, pos + len(buf)
+    finally:
+        r.close()
+
+
+def iter_http_json_array(url: str, skip_items: int = 0, chunk_size: int = 1 << 16, timeout: int = 60):
+    """流式解析顶层 JSON 数组，产出 (item_index, obj)。"""
+    _require_requests()
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    json_dec = json.JSONDecoder()
+    buf = ""
+    started = False
+    item_idx = 0
+    r = _http_get(url, {}, timeout, stream=True)
+    try:
+        for chunk in r.iter_content(chunk_size=chunk_size):
+            if not chunk:
+                continue
+            buf += decoder.decode(chunk)
+            if not started:
+                i = buf.find("[")
+                if i < 0:
+                    continue
+                buf = buf[i + 1:]
+                started = True
+            while True:
+                buf = buf.lstrip()
+                while buf.startswith(","):
+                    buf = buf[1:].lstrip()
+                if not buf or buf.startswith("]"):
+                    return
+                try:
+                    obj, end = json_dec.raw_decode(buf)
+                except json.JSONDecodeError:
+                    break
+                buf = buf[end:]
+                item_idx += 1
+                if item_idx <= skip_items:
+                    continue
+                yield item_idx, obj
+    finally:
+        r.close()
+
+
+def iter_local_lines(path: Path, start_offset: int = 0):
+    with open(path, "rb") as f:
+        f.seek(start_offset)
+        pos = start_offset
+        for line in f:
+            pos += len(line)
+            yield line.rstrip(b"\r\n"), pos
+
+
+def iter_local_docs(path: Path, start_offset: int = 0, sep: bytes = b"<|endoftext|>"):
+    with open(path, "rb") as f:
+        f.seek(start_offset)
+        pos = start_offset
+        buf = b""
+        while True:
+            chunk = f.read(1 << 16)
+            if not chunk:
+                break
+            buf += chunk
+            while True:
+                idx = buf.find(sep)
+                if idx < 0:
+                    break
+                doc = buf[:idx]
+                buf = buf[idx + len(sep):]
+                pos += idx + len(sep)
+                yield doc, pos
+        if buf.strip():
+            yield buf, pos + len(buf)
+
+
+def iter_local_json_array(path: Path, skip_items: int = 0):
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        data = f.read()
+    arr = json.loads(data)
+    if not isinstance(arr, list):
+        raise ValueError("JSON 数组文件顶层不是 list")
+    for i, obj in enumerate(arr, start=1):
+        if i <= skip_items:
+            continue
+        yield i, obj
+
+
+# ---------------- parquet 分批读取 ----------------
+
+def iter_parquet_batches(path: Path, columns: list[str] | None, batch_size: int = 128):
+    if pq is None:
+        raise RuntimeError(
+            "缺少可选依赖 pyarrow，无法读取 parquet。请安装 requirements-data.txt 中的依赖，"
+            "或改用本地 JSONL 文件回退。"
+        )
+    pf = pq.ParquetFile(str(path))
+    names = set(pf.schema_arrow.names)
+    use_cols = [c for c in (columns or []) if c in names] or None
+    row_start = 0
+    for batch in pf.iter_batches(batch_size=batch_size, columns=use_cols, use_threads=False):
+        rows = batch.to_pylist()
+        yield row_start, rows
+        row_start += len(rows)
+
+
+def download_file(url: str, dest: Path, timeout: int = 120) -> None:
+    """流式下载到本地缓存，支持断点续传。"""
+    _require_requests()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    existing = dest.stat().st_size if dest.exists() else 0
+    headers = {"Range": f"bytes={existing}-"} if existing > 0 else {}
+    r = _http_get(url, headers, timeout, stream=True)
+    try:
+        mode = "ab" if (existing > 0 and r.status_code == 206) else "wb"
+        if mode == "wb":
+            existing = 0
+        written = existing
+        next_log = existing + (100 << 20)
+        with open(dest, mode) as f:
+            for chunk in r.iter_content(chunk_size=1 << 20):
+                if not chunk:
+                    continue
+                f.write(chunk)
+                written += len(chunk)
+                if written >= next_log:
+                    print(f"  下载 {dest.name}: {written / (1 << 20):.0f} MB")
+                    next_log += 100 << 20
+    finally:
+        r.close()
+    print(f"  下载完成 {dest.name}: {written / (1 << 20):.1f} MB")
+
+
+# ---------------- 数据格式适配 ----------------
+
+def _role_norm(role: str) -> str | None:
+    if role in ("system",):
+        return "system"
+    if role in ("user", "human"):
+        return "user"
+    if role in ("assistant", "model", "gpt"):
+        return "assistant"
+    if role in ("tool", "function", "observation"):
+        return "tool"
+    return None
+
+
+def normalize_tools(tools) -> list[dict]:
+    if isinstance(tools, str):
+        try:
+            tools = json.loads(tools)
+        except Exception:
+            return []
+    if not isinstance(tools, list):
+        return []
+    out = []
+    for t in tools:
+        if not isinstance(t, dict):
+            continue
+        if isinstance(t.get("function"), dict):
+            fn = t["function"]
+            args = fn.get("arguments") or fn.get("parameters") or {}
+            if isinstance(args, dict) and args.get("type") == "object" and "properties" in args:
+                params = args
+            else:
+                params = {"type": "object", "properties": args if isinstance(args, dict) else {}}
+            if fn.get("name"):
+                out.append({
+                    "name": fn.get("name"),
+                    "description": fn.get("description") or "",
+                    "parameters": params,
+                })
+        elif t.get("name"):
+            params = t.get("parameters") or {"type": "object", "properties": {}}
+            out.append({
+                "name": t.get("name"),
+                "description": t.get("description") or "",
+                "parameters": params,
+            })
+    return out
+
+
+_BRACKET_CALL_RE = re.compile(r"\[tool_call:\s*([A-Za-z_][A-Za-z0-9_]*)\s*\((.*?)\)\]", re.DOTALL)
+
+
+def convert_bracket_calls(text: str) -> str:
+    def repl(m):
+        name = m.group(1)
+        argstr = m.group(2).strip()
+        args = {}
+        if argstr:
+            try:
+                node = ast.parse(f"f({argstr})", mode="eval").body
+                if not isinstance(node, ast.Call):
+                    return m.group(0)
+                for kw in node.keywords:
+                    if kw.arg is None:
+                        return m.group(0)
+                    args[kw.arg] = ast.literal_eval(kw.value)
+                for pos in node.args:
+                    args[f"arg{len(args)}"] = ast.literal_eval(pos)
+            except Exception:
+                return m.group(0)
+        payload = json.dumps({"name": name, "arguments": args}, ensure_ascii=False,
+                             separators=(",", ":"))
+        return f"<tool_call>{payload}</tool_call>"
+
+    return _BRACKET_CALL_RE.sub(repl, text)
+
+
+def convert_whiteswan_content(content) -> str:
+    if isinstance(content, str):
+        s = content.strip()
+        if s.startswith("[") and '"name"' in s:
+            try:
+                calls = json.loads(s)
+                if isinstance(calls, list) and calls and all(isinstance(c, dict) and "name" in c for c in calls):
+                    tags = []
+                    for c in calls:
+                        payload = json.dumps(
+                            {"name": c["name"], "arguments": c.get("arguments", {})},
+                            ensure_ascii=False, separators=(",", ":"),
+                        )
+                        tags.append(f"<tool_call>{payload}</tool_call>")
+                    return "\n".join(tags)
+            except Exception:
+                pass
+        return content
+    return str(content)
+
+
+def _mk_chat(source: str, idx: int, messages: list, tools: list, meta_extra: dict | None = None) -> dict:
+    meta = {"source": source, "split": "train"}
+    if meta_extra:
+        meta.update({k: v for k, v in meta_extra.items() if v is not None})
+    return {"id": f"{source}-{idx:07d}", "messages": messages, "tools": tools or [], "meta": meta}
+
+
+def adapt_obj(adapter: str, obj: dict, source: str, idx: int) -> dict | None:
+    if not isinstance(obj, dict):
+        return None
+
+    if adapter == "text_jsonl":
+        text = obj.get("text")
+        if not isinstance(text, str) or not text.strip():
+            text = obj.get("content")
+        if not isinstance(text, str) or not text.strip():
+            return None
+        return {"id": f"{source}-{idx:07d}", "text": text, "meta": {"source": source, "split": "train"}}
+
+    if adapter == "text_parquet":
+        text = obj.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return None
+        extra = {}
+        for k in ("source", "category", "license", "quality", "est_tokens", "title"):
+            if obj.get(k) is not None:
+                if k == "source":
+                    extra["orig_source"] = obj.get(k)
+                else:
+                    extra[k] = obj.get(k)
+        meta = {"source": source, "split": "train"}
+        meta.update(extra)
+        return {"id": f"{source}-{idx:07d}", "text": text, "meta": meta}
+
+    if adapter in ("conversations_parquet", "agenttrove_parquet"):
+        conv = obj.get("conversations")
+        if not isinstance(conv, list) or not conv:
+            return None
+        msgs = []
+        for m in conv:
+            if not isinstance(m, dict):
+                continue
+            role = _role_norm(m.get("role"))
+            content = m.get("content")
+            if role is None or content is None:
+                continue
+            item = {"role": role, "content": str(content)}
+            if role == "tool" and m.get("name"):
+                item["name"] = str(m.get("name"))
+            msgs.append(item)
+        if not msgs:
+            return None
+        extra = {}
+        if adapter == "agenttrove_parquet":
+            for k in ("original_source", "original_teacher", "trial_name", "episode"):
+                if obj.get(k) is not None:
+                    extra[k] = obj.get(k)
+        else:
+            for k in ("classify", "difficulty", "system_prompt_key", "magpie_model"):
+                if obj.get(k) is not None:
+                    extra[k] = obj.get(k)
+        return _mk_chat(source, idx, msgs, [], extra)
+
+    if adapter == "ultradata_jsonl":
+        raw_msgs = obj.get("messages")
+        if not isinstance(raw_msgs, list) or not raw_msgs:
+            return None
+        msgs = []
+        for m in raw_msgs:
+            if not isinstance(m, dict):
+                continue
+            role = _role_norm(m.get("role"))
+            if role is None:
+                continue
+            content = m.get("content")
+            content = "" if content is None else str(content)
+            if role == "assistant" and m.get("tool_calls"):
+                parts = [content] if content.strip() else []
+                for tc in m["tool_calls"]:
+                    if not isinstance(tc, dict):
+                        continue
+                    fn = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+                    name = fn.get("name")
+                    args = fn.get("arguments")
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            args = {"_raw": args}
+                    payload = json.dumps({"name": name, "arguments": args or {}},
+                                         ensure_ascii=False, separators=(",", ":"))
+                    parts.append(f"<tool_call>{payload}</tool_call>")
+                content = "\n".join(parts)
+            item = {"role": role, "content": content}
+            if role == "tool":
+                item["name"] = str(m.get("name") or m.get("tool_name") or "")
+            msgs.append(item)
+        if not msgs:
+            return None
+        tools = normalize_tools(obj.get("tools"))
+        extra = {k: obj.get(k) for k in ("source", "domain") if obj.get(k) is not None}
+        return _mk_chat(source, idx, msgs, tools, extra)
+
+    if adapter == "apigen_json":
+        conv = obj.get("conversations")
+        if not isinstance(conv, list) or not conv:
+            return None
+        msgs = []
+        system = obj.get("system")
+        if isinstance(system, str) and system.strip():
+            msgs.append({"role": "system", "content": system})
+        for m in conv:
+            if not isinstance(m, dict):
+                continue
+            frm = m.get("from")
+            val = m.get("value")
+            if frm == "human":
+                msgs.append({"role": "user", "content": str(val)})
+            elif frm == "gpt":
+                msgs.append({"role": "assistant", "content": str(val)})
+            elif frm == "function_call":
+                try:
+                    payload = json.loads(val)
+                    body = json.dumps(
+                        {"name": payload.get("name"), "arguments": payload.get("arguments", {})},
+                        ensure_ascii=False, separators=(",", ":"),
+                    )
+                    content = f"<tool_call>{body}</tool_call>"
+                except Exception:
+                    content = str(val)
+                msgs.append({"role": "assistant", "content": content})
+            elif frm == "observation":
+                msgs.append({"role": "tool", "name": "", "content": str(val)})
+        if not msgs:
+            return None
+        tools = normalize_tools(obj.get("tools"))
+        return _mk_chat(source, idx, msgs, tools)
+
+    if adapter == "tool_dpo_jsonl":
+        prompt = obj.get("prompt")
+        chosen = obj.get("chosen")
+        if not prompt or not chosen:
+            return None
+        chosen2 = convert_bracket_calls(str(chosen))
+        msgs = [
+            {"role": "user", "content": str(prompt)},
+            {"role": "assistant", "content": chosen2},
+        ]
+        extra = {}
+        if isinstance(obj.get("metadata"), dict):
+            extra["metadata"] = obj["metadata"]
+        if obj.get("id"):
+            extra["orig_id"] = obj["id"]
+        return _mk_chat(source, idx, msgs, [], extra)
+
+    if adapter == "whiteswan_jsonl":
+        raw_msgs = obj.get("messages")
+        if not isinstance(raw_msgs, list) or not raw_msgs:
+            return None
+        msgs = []
+        for m in raw_msgs:
+            if not isinstance(m, dict):
+                continue
+            role = _role_norm(m.get("role"))
+            if role is None:
+                continue
+            content = m.get("content")
+            if role == "assistant":
+                content = convert_whiteswan_content(content)
+            else:
+                content = "" if content is None else str(content)
+            item = {"role": role, "content": content}
+            if role == "tool" and m.get("name"):
+                item["name"] = str(m.get("name"))
+            msgs.append(item)
+        if not msgs:
+            return None
+        extra = {k: obj.get(k) for k in ("source", "category") if obj.get(k) is not None}
+        return _mk_chat(source, idx, msgs, [], extra)
+
+    return None
+
+
+# ---------------- 进度与主流程 ----------------
+
+def load_progress(path: Path, source: str) -> dict:
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data.get("source") == source:
+                return data
+        except Exception:
+            pass
+    return {"source": source, "file_index": 0, "offset": 0, "samples": 0,
+            "est_tokens": 0, "done": False, "updated_at": now_iso()}
+
+
+def save_progress(path: Path, prog: dict) -> None:
+    prog["updated_at"] = now_iso()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(prog, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def append_log(path: Path, entry: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def resolve_local_fallback(source: str, adapter: str, raw_files_dir: Path) -> list[Path]:
+    base = raw_files_dir / source
+    if not base.exists():
+        return []
+    exts = (".jsonl",)
+    if adapter == "apigen_json":
+        exts = (".json", ".jsonl")
+    elif adapter == "tinystories_txt":
+        exts = (".txt", ".jsonl")
+    found = []
+    for p in sorted(base.iterdir()):
+        if p.is_file() and p.suffix in exts:
+            found.append(p)
+    return found
+
+
+def fetch_source(src: dict, args, raw_dir: Path, interim_dir: Path, meta_dir: Path) -> int:
+    name = src["name"]
+    adapter = src["adapter"]
+    if not src.get("enabled", False):
+        print(f"[跳过] {name}: 已禁用（{src.get('notes', '')}）")
+        return 0
+    if adapter == "local_generated":
+        print(f"[跳过] {name}: 由本地脚本生成，无需抓取（{src.get('notes', '')}）")
+        return 0
+
+    quota_tokens = args.quota_tokens if args.quota_tokens is not None else src.get("quota_tokens")
+    quota_samples = args.quota_samples if args.quota_samples is not None else src.get("quota_samples")
+    if args.quota_mb:
+        quota_tokens = None  # 由字节配额控制
+
+    raw_out = raw_dir / f"{name}.jsonl"
+    interim_out = interim_dir / f"{name}.jsonl"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    interim_dir.mkdir(parents=True, exist_ok=True)
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    progress_path = meta_dir / f"progress_{name}.json"
+
+    if args.resume and progress_path.exists():
+        prog = load_progress(progress_path, name)
+        if prog.get("done"):
+            print(f"[完成] {name}: 此前已完成（samples={prog['samples']} tokens≈{prog['est_tokens']}）")
+            return 0
+        print(f"[续传] {name}: file_index={prog['file_index']} offset={prog['offset']} "
+              f"samples={prog['samples']} tokens≈{prog['est_tokens']}")
+        raw_mode = "a"
+        interim_mode = "a"
+    else:
+        prog = {"source": name, "file_index": 0, "offset": 0, "samples": 0,
+                "est_tokens": 0, "done": False, "updated_at": now_iso()}
+        raw_mode = "w"
+        interim_mode = "w"
+        for p in (raw_out, interim_out):
+            if p.exists():
+                p.unlink()
+    prog["done"] = False
+
+    files = src.get("files") or []
+    if not files:
+        print(f"[提示] {name}: catalog 中没有可用文件地址，跳过")
+        return 0
+
+    t_start = time.time()
+    stop = False
+    bytes_sampled = 0
+    max_bytes = args.quota_mb * (1 << 20) if args.quota_mb else None
+
+    def should_stop() -> bool:
+        if quota_samples and prog["samples"] >= quota_samples:
+            return True
+        if quota_tokens and prog["est_tokens"] >= quota_tokens:
+            return True
+        if max_bytes and bytes_sampled >= max_bytes:
+            return True
+        return False
+
+    def emit(rec: dict | None, raw_obj, raw_line: str | None = None) -> None:
+        nonlocal bytes_sampled
+        if rec is None:
+            return
+        prog["samples"] += 1
+        prog["est_tokens"] += record_tokens(rec)
+        if raw_line is not None:
+            raw_text = raw_line.rstrip("\n")
+        else:
+            raw_text = json.dumps(raw_obj, ensure_ascii=False)
+        raw_f.write(raw_text + "\n")
+        interim_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        bytes_sampled += len(raw_text)
+
+    with open(raw_out, raw_mode, encoding="utf-8") as raw_f, \
+            open(interim_out, interim_mode, encoding="utf-8") as interim_f:
+
+        last_save = time.time()
+        for fi in range(prog["file_index"], len(files)):
+            fspec = files[fi]
+            fpath = fspec.get("path", "")
+            url = fspec.get("url", "")
+            cache = fspec.get("cache")
+            offset = prog["offset"] if fi == prog["file_index"] else 0
+
+            print(f"[抓取] {name}: 文件 {fi + 1}/{len(files)} {fpath} offset={offset}")
+            local_path = Path(cache) if cache else None
+            if local_path and not local_path.exists():
+                if url:
+                    try:
+                        download_file(url, local_path)
+                    except Exception as e:
+                        print(f"  下载失败: {e}")
+                        local_path = None
+                else:
+                    local_path = None
+
+            if local_path and not local_path.exists():
+                local_path = None
+
+            try:
+                # --- 文本 jsonl 类适配器 ---
+                if adapter in ("text_jsonl", "ultradata_jsonl", "tool_dpo_jsonl", "whiteswan_jsonl"):
+                    if local_path:
+                        line_iter = iter_local_lines(local_path, offset)
+                    else:
+                        line_iter = iter_http_lines(url, offset)
+                    for line_bytes, next_off in line_iter:
+                        if not line_bytes.strip():
+                            prog["offset"] = next_off
+                            continue
+                        try:
+                            raw_line = line_bytes.decode("utf-8", errors="replace")
+                            obj = json.loads(raw_line)
+                        except Exception:
+                            prog["offset"] = next_off
+                            continue
+                        rec = adapt_obj(adapter, obj, name, prog["samples"] + 1)
+                        emit(rec, obj, raw_line=raw_line)
+                        prog["offset"] = next_off
+                        if should_stop():
+                            stop = True
+                            break
+                        if time.time() - last_save > 2:
+                            save_progress(progress_path, prog)
+                            last_save = time.time()
+                    if stop:
+                        break
+                    prog["file_index"] = fi + 1
+                    prog["offset"] = 0
+                    save_progress(progress_path, prog)
+
+                # --- TinyStories txt ---
+                elif adapter == "tinystories_txt":
+                    if local_path:
+                        doc_iter = iter_local_docs(local_path, offset)
+                    else:
+                        doc_iter = iter_http_docs(url, offset)
+                    for doc_bytes, next_off in doc_iter:
+                        text = doc_bytes.decode("utf-8", errors="replace").strip()
+                        if text:
+                            rec = {"id": f"{name}-{prog['samples'] + 1:07d}", "text": text,
+                                   "meta": {"source": name, "split": "train"}}
+                            emit(rec, {"text": text})
+                        prog["offset"] = next_off
+                        if should_stop():
+                            stop = True
+                            break
+                        if time.time() - last_save > 2:
+                            save_progress(progress_path, prog)
+                            last_save = time.time()
+                    if stop:
+                        break
+                    prog["file_index"] = fi + 1
+                    prog["offset"] = 0
+                    save_progress(progress_path, prog)
+
+                # --- JSON 数组（APIGen） ---
+                elif adapter == "apigen_json":
+                    if local_path:
+                        obj_iter = iter_local_json_array(local_path, offset)
+                    else:
+                        obj_iter = iter_http_json_array(url, offset)
+                    for item_idx, obj in obj_iter:
+                        rec = adapt_obj(adapter, obj, name, prog["samples"] + 1)
+                        emit(rec, obj)
+                        prog["offset"] = item_idx
+                        if should_stop():
+                            stop = True
+                            break
+                        if time.time() - last_save > 2:
+                            save_progress(progress_path, prog)
+                            last_save = time.time()
+                    if stop:
+                        break
+                    prog["file_index"] = fi + 1
+                    prog["offset"] = 0
+                    save_progress(progress_path, prog)
+
+                # --- parquet 分批读取 ---
+                elif adapter in ("text_parquet", "conversations_parquet", "agenttrove_parquet"):
+                    if local_path is None:
+                        raise RuntimeError(
+                            f"数据源 {name} 需要本地 parquet 文件（{cache or fpath}），"
+                            "但文件不存在且下载失败。请检查网络或将文件放到该缓存路径。"
+                        )
+                    if adapter == "text_parquet":
+                        cols = ["text", "source", "category", "license", "quality",
+                                "est_tokens", "title"]
+                    elif adapter == "conversations_parquet":
+                        cols = ["conversations", "classify", "difficulty",
+                                "system_prompt_key", "magpie_model"]
+                    else:
+                        cols = ["conversations", "original_source", "original_teacher",
+                                "trial_name", "episode"]
+                    for row_start, rows in iter_parquet_batches(local_path, cols, batch_size=128):
+                        for j, obj in enumerate(rows):
+                            row_idx = row_start + j
+                            if row_idx < offset:
+                                continue
+                            rec = adapt_obj(adapter, obj, name, prog["samples"] + 1)
+                            emit(rec, obj)
+                            prog["offset"] = row_idx + 1
+                            if should_stop():
+                                stop = True
+                                break
+                            if time.time() - last_save > 2:
+                                save_progress(progress_path, prog)
+                                last_save = time.time()
+                        if stop:
+                            break
+                    if stop:
+                        break
+                    prog["file_index"] = fi + 1
+                    prog["offset"] = 0
+                    save_progress(progress_path, prog)
+                else:
+                    raise RuntimeError(f"未知适配器: {adapter}")
+            except Exception as e:
+                # 网络/依赖异常时尝试本地回退
+                fallback = resolve_local_fallback(name, adapter, raw_dir / "files")
+                if fallback and not local_path:
+                    print(f"  在线读取失败（{e}），退回本地文件: {fallback[0]}")
+                    # 简单回退：把本地 jsonl 当作 text_jsonl 读取
+                    local_f = fallback[0]
+                    if local_f.suffix == ".jsonl":
+                        for line_bytes, next_off in iter_local_lines(local_f, offset):
+                            if not line_bytes.strip():
+                                continue
+                            try:
+                                obj = json.loads(line_bytes.decode("utf-8", errors="replace"))
+                            except Exception:
+                                continue
+                            rec = adapt_obj(adapter if adapter != "apigen_json" else "text_jsonl",
+                                            obj, name, prog["samples"] + 1)
+                            emit(rec, obj, raw_line=line_bytes.decode("utf-8", errors="replace"))
+                            prog["offset"] = next_off
+                            if should_stop():
+                                stop = True
+                                break
+                        if stop:
+                            break
+                        prog["file_index"] = fi + 1
+                        prog["offset"] = 0
+                        save_progress(progress_path, prog)
+                        continue
+                print(f"[错误] {name}: {e}")
+                save_progress(progress_path, prog)
+                return 2
+
+    prog["done"] = not stop
+    save_progress(progress_path, prog)
+    elapsed = time.time() - t_start
+    print(f"[结束] {name}: samples={prog['samples']} est_tokens={prog['est_tokens']} "
+          f"done={prog['done']} 用时 {elapsed:.1f}s")
+    append_log(meta_dir / "fetch_log.jsonl", {
+        "time": now_iso(),
+        "source": name,
+        "samples": prog["samples"],
+        "est_tokens": prog["est_tokens"],
+        "done": prog["done"],
+        "quota_tokens": quota_tokens,
+        "quota_samples": quota_samples,
+        "output_raw": str(raw_out),
+        "output_interim": str(interim_out),
+        "elapsed_sec": round(elapsed, 1),
+    })
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="流式下载/抽样数据源并输出统一 JSONL")
+    parser.add_argument("--source", required=True, help="数据源名称，或 all")
+    parser.add_argument("--catalog", default="data/meta/catalog.json")
+    parser.add_argument("--output-dir", default="data/raw", help="原始抽样输出目录")
+    parser.add_argument("--interim-dir", default="data/interim")
+    parser.add_argument("--meta-dir", default="data/meta")
+    parser.add_argument("--quota-tokens", type=int, default=None, help="覆盖 catalog 中的 token 配额")
+    parser.add_argument("--quota-samples", type=int, default=None, help="覆盖样本配额")
+    parser.add_argument("--quota-mb", type=float, default=None, help="按原始抽样 MB 数配额停止")
+    parser.add_argument("--resume", action="store_true", help="从进度文件断点续传")
+    args = parser.parse_args()
+
+    catalog_path = Path(args.catalog)
+    if not catalog_path.exists():
+        print("找不到 catalog.json，请先运行: python scripts/fetch_catalog.py")
+        return 2
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    by_name = {s["name"]: s for s in catalog.get("sources", [])}
+
+    if args.source == "all":
+        targets = [s for s in catalog.get("sources", []) if s.get("enabled") and s.get("adapter") != "local_generated"]
+    else:
+        if args.source not in by_name:
+            print(f"未知数据源: {args.source}")
+            print("可用数据源: " + ", ".join(by_name.keys()))
+            return 2
+        targets = [by_name[args.source]]
+
+    raw_dir = Path(args.output_dir)
+    interim_dir = Path(args.interim_dir)
+    meta_dir = Path(args.meta_dir)
+    rc = 0
+    for src in targets:
+        code = fetch_source(src, args, raw_dir, interim_dir, meta_dir)
+        rc = rc or code
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

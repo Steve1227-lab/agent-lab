@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 环境与密钥
+.env
+.env.*
+
+# 数据产物（体积大，不入库，按 README/脚本在本地重新生成）
+data/raw/
+data/interim/
+data/processed/
+data/packed/
+data/val/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

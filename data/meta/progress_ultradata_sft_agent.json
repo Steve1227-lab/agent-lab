@@ -1,0 +1,9 @@
+{
+  "source": "ultradata_sft_agent",
+  "file_index": 0,
+  "offset": 59241835,
+  "samples": 8000,
+  "est_tokens": 2925744,
+  "done": false,
+  "updated_at": "2026-12-26T17:00:38.195124+00:00"
+}

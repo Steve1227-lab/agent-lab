@@ -1,0 +1,9 @@
+{
+  "source": "tool_use_dpo_100k",
+  "file_index": 0,
+  "offset": 6760339,
+  "samples": 10000,
+  "est_tokens": 793438,
+  "done": false,
+  "updated_at": "2026-12-26T17:01:09.747672+00:00"
+}
