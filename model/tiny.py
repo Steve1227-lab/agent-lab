@@ -289,6 +289,7 @@ class TinyLM(nn.Module):
         targets: Optional[torch.Tensor] = None,
         attention_mask: Optional[torch.Tensor] = None,
         ignore_index: int = -100,
+        use_checkpoint: bool = False,
     ) -> Tuple[torch.Tensor, Optional[torch.Tensor], torch.Tensor]:
         bsz, seqlen = input_ids.shape
         if seqlen > self.config.seq_len:
@@ -303,7 +304,12 @@ class TinyLM(nn.Module):
 
         aux_loss = input_ids.new_zeros((), dtype=torch.float32)
         for block in self.blocks:
-            x, block_aux = block(x, attention_mask)
+            if use_checkpoint and self.training:
+                x, block_aux = torch.utils.checkpoint.checkpoint(
+                    block, x, attention_mask, use_reentrant=False
+                )
+            else:
+                x, block_aux = block(x, attention_mask)
             aux_loss = aux_loss + block_aux
 
         logits = self.lm_head(self.norm(x))
