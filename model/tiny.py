@@ -248,9 +248,22 @@ class MoEFFN(nn.Module):
             out = out + shared(flat)
 
         # aux 负载均衡 loss：E * sum_i (f_i * P_i)
-        top1_idx = topk_idx[:, 0]
-        tokens_per_expert = torch.bincount(top1_idx, minlength=self.n_experts).to(flat.dtype)
-        f = tokens_per_expert / max(n_tokens, 1)
+        # f_i 用"被分配到专家 i 的 token 比例"（top-k 下按分配次数统计，
+        # 而不是只看 top-1），避免 top-k>1 时负载统计偏小、压不住塌缩。
+        # 完美均衡时该值为 1.0；数值越大表示专家越集中。
+        if self.top_k > 1:
+            flat_idx = topk_idx.reshape(-1)
+            tokens_per_expert = torch.bincount(
+                flat_idx, minlength=self.n_experts
+            ).to(flat.dtype)
+            denom = max(n_tokens * self.top_k, 1)
+        else:
+            top1_idx = topk_idx[:, 0]
+            tokens_per_expert = torch.bincount(
+                top1_idx, minlength=self.n_experts
+            ).to(flat.dtype)
+            denom = max(n_tokens, 1)
+        f = tokens_per_expert / denom
         p = probs.mean(dim=0)
         aux_loss = (f.detach() * p).sum() * self.n_experts
 

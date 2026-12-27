@@ -265,14 +265,47 @@ def iter_parquet_batches(path: Path, columns: list[str] | None, batch_size: int 
         row_start += len(rows)
 
 
+def remote_size(url: str, timeout: int = 60) -> int | None:
+    """查询远端文件大小（字节）；失败返回 None。用于判断本地缓存是否已完整。"""
+    _require_requests()
+    try:
+        r = requests.head(url, headers={"User-Agent": "agent-lab/1.0"}, timeout=timeout,
+                          allow_redirects=True)
+        if r.status_code == 200:
+            length = r.headers.get("Content-Length")
+            return int(length) if length is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def download_file(url: str, dest: Path, timeout: int = 120) -> None:
-    """流式下载到本地缓存，支持断点续传。"""
+    """流式下载到本地缓存，支持断点续传。
+
+    处理三种情况：
+    - 本地不存在：整体下载。
+    - 本地已存在且小于远端大小：用 Range 续传（服务端需支持 206）。
+    - 本地已存在且不小于远端大小（上次已下完）：直接跳过，避免 Range 请求
+      触发 416 Range Not Satisfiable 而让整个数据源失败。
+    """
     _require_requests()
     dest.parent.mkdir(parents=True, exist_ok=True)
     existing = dest.stat().st_size if dest.exists() else 0
+
+    total = remote_size(url, timeout=timeout)
+    if total is not None and existing >= total and total > 0:
+        print(f"  已缓存 {dest.name}: {existing / (1 << 20):.1f} MB（与远端一致，跳过下载）")
+        return
+
     headers = {"Range": f"bytes={existing}-"} if existing > 0 else {}
     r = _http_get(url, headers, timeout, stream=True)
     try:
+        if r.status_code == 416:
+            # 服务端认为请求范围非法，通常意味着本地文件已完整或超出远端大小。
+            if total is not None and existing >= total:
+                print(f"  已缓存 {dest.name}: {existing / (1 << 20):.1f} MB（跳过）")
+                return
+            raise RuntimeError(f"Range 请求被拒绝（416），本地 {existing} 字节与远端 {total} 不一致")
         mode = "ab" if (existing > 0 and r.status_code == 206) else "wb"
         if mode == "wb":
             existing = 0
@@ -601,22 +634,6 @@ def append_log(path: Path, entry: dict) -> None:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def resolve_local_fallback(source: str, adapter: str, raw_files_dir: Path) -> list[Path]:
-    base = raw_files_dir / source
-    if not base.exists():
-        return []
-    exts = (".jsonl",)
-    if adapter == "apigen_json":
-        exts = (".json", ".jsonl")
-    elif adapter == "tinystories_txt":
-        exts = (".txt", ".jsonl")
-    found = []
-    for p in sorted(base.iterdir()):
-        if p.is_file() and p.suffix in exts:
-            found.append(p)
-    return found
-
-
 def fetch_source(src: dict, args, raw_dir: Path, interim_dir: Path, meta_dir: Path) -> int:
     name = src["name"]
     adapter = src["adapter"]
@@ -666,6 +683,7 @@ def fetch_source(src: dict, args, raw_dir: Path, interim_dir: Path, meta_dir: Pa
     t_start = time.time()
     stop = False
     bytes_sampled = 0
+    failed_shards: list[dict] = []
     max_bytes = args.quota_mb * (1 << 20) if args.quota_mb else None
 
     def should_stop() -> bool:
@@ -703,6 +721,19 @@ def fetch_source(src: dict, args, raw_dir: Path, interim_dir: Path, meta_dir: Pa
             offset = prog["offset"] if fi == prog["file_index"] else 0
 
             print(f"[抓取] {name}: 文件 {fi + 1}/{len(files)} {fpath} offset={offset}")
+
+            # parquet 适配器需要 pyarrow：先检查依赖，避免把几百 MB~1GB 的
+            # 分片下载下来却无法读取。
+            if adapter in ("text_parquet", "conversations_parquet", "agenttrove_parquet") \
+                    and pq is None:
+                print(f"  [跳过] {name} {fpath}: 缺少可选依赖 pyarrow，无法读取 parquet"
+                      "（请安装 requirements-data.txt 中的依赖）")
+                failed_shards.append({"path": fpath, "error": "缺少可选依赖 pyarrow"})
+                prog["file_index"] = fi + 1
+                prog["offset"] = 0
+                save_progress(progress_path, prog)
+                continue
+
             local_path = Path(cache) if cache else None
             if local_path and not local_path.exists():
                 if url:
@@ -836,42 +867,29 @@ def fetch_source(src: dict, args, raw_dir: Path, interim_dir: Path, meta_dir: Pa
                 else:
                     raise RuntimeError(f"未知适配器: {adapter}")
             except Exception as e:
-                # 网络/依赖异常时尝试本地回退
-                fallback = resolve_local_fallback(name, adapter, raw_dir / "files")
-                if fallback and not local_path:
-                    print(f"  在线读取失败（{e}），退回本地文件: {fallback[0]}")
-                    # 简单回退：把本地 jsonl 当作 text_jsonl 读取
-                    local_f = fallback[0]
-                    if local_f.suffix == ".jsonl":
-                        for line_bytes, next_off in iter_local_lines(local_f, offset):
-                            if not line_bytes.strip():
-                                continue
-                            try:
-                                obj = json.loads(line_bytes.decode("utf-8", errors="replace"))
-                            except Exception:
-                                continue
-                            rec = adapt_obj(adapter if adapter != "apigen_json" else "text_jsonl",
-                                            obj, name, prog["samples"] + 1)
-                            emit(rec, obj, raw_line=line_bytes.decode("utf-8", errors="replace"))
-                            prog["offset"] = next_off
-                            if should_stop():
-                                stop = True
-                                break
-                        if stop:
-                            break
-                        prog["file_index"] = fi + 1
-                        prog["offset"] = 0
-                        save_progress(progress_path, prog)
-                        continue
-                print(f"[错误] {name}: {e}")
+                # 单个分片失败不应中断整个数据源：记录并跳到下一个分片继续。
+                # （多分片源在扩容后可能有几十个分片，任何一个网络抖动都会
+                #   让整个源失败并丢掉已完成的部分。）
+                print(f"  [分片失败] {name} {fpath}: {e}")
+                failed_shards.append({"path": fpath, "error": str(e)[:300]})
+                prog["file_index"] = fi + 1
+                prog["offset"] = 0
                 save_progress(progress_path, prog)
-                return 2
+                continue
 
     prog["done"] = not stop
     save_progress(progress_path, prog)
     elapsed = time.time() - t_start
     print(f"[结束] {name}: samples={prog['samples']} est_tokens={prog['est_tokens']} "
           f"done={prog['done']} 用时 {elapsed:.1f}s")
+    if failed_shards:
+        print(f"  [警告] {name}: {len(failed_shards)} 个分片失败（已跳过，其余分片正常入库）")
+        for fs in failed_shards[:10]:
+            print(f"    - {fs['path']}: {fs['error']}")
+        if len(failed_shards) == len(files) and files:
+            print(f"  [错误] {name}: 全部 {len(files)} 个分片都失败，本源没有取到任何数据。")
+            print("         请检查网络/镜像可用性与可选依赖"
+                  "（pip install -r requirements-data.txt）。")
     append_log(meta_dir / "fetch_log.jsonl", {
         "time": now_iso(),
         "source": name,
@@ -880,6 +898,7 @@ def fetch_source(src: dict, args, raw_dir: Path, interim_dir: Path, meta_dir: Pa
         "done": prog["done"],
         "quota_tokens": quota_tokens,
         "quota_samples": quota_samples,
+        "failed_shards": failed_shards,
         "output_raw": str(raw_out),
         "output_interim": str(interim_out),
         "elapsed_sec": round(elapsed, 1),

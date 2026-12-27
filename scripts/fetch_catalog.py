@@ -3,6 +3,13 @@
 只负责登记数据源元信息（名称、平台、许可、字段、配额、优先级、是否启用），
 不执行任何下载。
 
+配额策略（2026-12-27 扩容版）：
+- 目标是把已登记数据源能提供的 token 全部用上（目标 ~5B token）。
+- est_tokens 是该源"按当前登记的文件列表"预计能提供的量，
+  quota_tokens 是本次实际允许抓取的量；两者现在基本对齐（配额不再当瓶颈）。
+- 多分片数据源（SkyPile / AgentTrove / fineweb-edu / cosmopedia / UltraData）
+  通过分片生成函数登记多个文件，fetch_stream.py 会依次流式读取并在达到配额时停止。
+
 用法：
     python scripts/fetch_catalog.py
     python scripts/fetch_catalog.py --output data/meta/catalog.json
@@ -33,6 +40,23 @@ def ms_file(repo: str, path: str, cache: str | None = None) -> dict:
     return item
 
 
+def hf_shards(repo: str, prefix: str, suffix: str, count: int,
+              start: int = 1, width: int = 0, cache_dir: str | None = None) -> list[dict]:
+    """生成分片文件列表。
+
+    prefix 与 suffix 中都可以用 {i} 占位分片编号，例如
+    hf_shards("open-thoughts/AgentTrove", "data/train-", "-of-00038.parquet", 38, width=5)
+    会生成 data/train-00001-of-00038.parquet … data/train-00038-of-00038.parquet。
+    """
+    files = []
+    for i in range(start, start + count):
+        num = str(i).zfill(width) if width else str(i)
+        path = (prefix + suffix).replace("{i}", num)
+        cache = f"{cache_dir}/{Path(path).name}" if cache_dir else None
+        files.append(hf_file(repo, path, cache))
+    return files
+
+
 def build_catalog() -> dict:
     sources = [
         # ---------------- 层 A：通用预训练语料 ----------------
@@ -46,14 +70,20 @@ def build_catalog() -> dict:
             "fields": ["text", "source", "category", "license", "quality", "est_tokens"],
             "format": "parquet",
             "adapter": "text_parquet",
-            "files": [ms_file("caiwangzsnm/tinybrain-dataset", "pretrain_nano.parquet",
-                              "data/raw/files/tinybrain/pretrain_nano.parquet")],
-            "est_tokens": 200000000,
-            "quota_tokens": 80000000,
+            # 由 nano 档（2GB）切到 mini 档（10.3GB，约 5B token 级别），再叠加 base 档。
+            "files": [
+                ms_file("caiwangzsnm/tinybrain-dataset", "pretrain_mini.parquet",
+                        "data/raw/files/tinybrain/pretrain_mini.parquet"),
+                ms_file("caiwangzsnm/tinybrain-dataset", "pretrain_base.parquet",
+                        "data/raw/files/tinybrain/pretrain_base.parquet"),
+            ],
+            "est_tokens": 2000000000,
+            "quota_tokens": 2000000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
-            "notes": "tinybrain 预训练语料较小档（pretrain_nano），按配额抽样，不整包塞入训练。",
+            "notes": "tinybrain 预训练语料 mini 档（pretrain_mini，约 5B token 级）+ base 档；"
+                     "按配额流式抽样，命中配额即停。",
         },
         {
             "name": "minimind_pretrain",
@@ -65,13 +95,17 @@ def build_catalog() -> dict:
             "fields": ["text"],
             "format": "jsonl",
             "adapter": "text_jsonl",
-            "files": [hf_file("jingyaogong/minimind_dataset", "pretrain_t2t_mini.jsonl")],
-            "est_tokens": 400000000,
-            "quota_tokens": 50000000,
+            # 追加全量 pretrain_t2t.jsonl（7.9GB），mini 档保留在前便于先出量。
+            "files": [
+                hf_file("jingyaogong/minimind_dataset", "pretrain_t2t_mini.jsonl"),
+                hf_file("jingyaogong/minimind_dataset", "pretrain_t2t.jsonl"),
+            ],
+            "est_tokens": 1500000000,
+            "quota_tokens": 1500000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
-            "notes": "MiniMind 清洗后高质量预训练语料（mini 档），流式抽样。",
+            "notes": "MiniMind 清洗后高质量预训练语料；mini 档先跑，随后流式读全量 pretrain_t2t。",
         },
         {
             "name": "tinystories_en",
@@ -88,11 +122,11 @@ def build_catalog() -> dict:
                 hf_file("roneneldan/TinyStories", "TinyStories-train.txt"),
             ],
             "est_tokens": 400000000,
-            "quota_tokens": 8000000,
+            "quota_tokens": 400000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
-            "notes": "英文 TinyStories，文档以 <|endoftext|> 分隔。",
+            "notes": "英文 TinyStories，文档以 <|endoftext|> 分隔；按配额抽样。",
         },
         {
             "name": "tinystories_zh",
@@ -104,10 +138,14 @@ def build_catalog() -> dict:
             "fields": ["text", "id", "title"],
             "format": "parquet",
             "adapter": "text_parquet",
-            "files": [hf_file("fzmnm/TinyStories-zh-3", "data/train.parquet",
-                              "data/raw/files/tinystories_zh/train.parquet")],
+            "files": [
+                hf_file("fzmnm/TinyStories-zh-3", "data/train.parquet",
+                        "data/raw/files/tinystories_zh/train.parquet"),
+                hf_file("fzmnm/TinyStories-zh-3", "data/validation.parquet",
+                        "data/raw/files/tinystories_zh/validation.parquet"),
+            ],
             "est_tokens": 30000000,
-            "quota_tokens": 15000000,
+            "quota_tokens": 30000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
@@ -123,14 +161,16 @@ def build_catalog() -> dict:
             "fields": ["text"],
             "format": "parquet",
             "adapter": "text_parquet",
-            "files": [hf_file("opencsg/chinese-fineweb-edu", "tele/00117.parquet",
-                              "data/raw/files/chinese_fineweb_edu/tele_00117.parquet")],
-            "est_tokens": 60000000,
-            "quota_tokens": 40000000,
+            "files": hf_shards(
+                "opencsg/chinese-fineweb-edu", "tele/{i}", ".parquet", 20, start=1, width=5,
+                cache_dir="data/raw/files/chinese_fineweb_edu/tele",
+            ),
+            "est_tokens": 1200000000,
+            "quota_tokens": 1200000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
-            "notes": "OpenCSG Chinese Fineweb-Edu 单个分片，流式抽样。",
+            "notes": "OpenCSG Chinese Fineweb-Eedu tele 分片（1-20）；按配额流式抽样，命中即停。",
         },
         {
             "name": "chinese_cosmopedia",
@@ -142,14 +182,16 @@ def build_catalog() -> dict:
             "fields": ["text", "score", "source", "data_format"],
             "format": "parquet",
             "adapter": "text_parquet",
-            "files": [hf_file("opencsg/chinese-cosmopedia", "data/00057.parquet",
-                              "data/raw/files/chinese_cosmopedia/00057.parquet")],
-            "est_tokens": 120000000,
-            "quota_tokens": 40000000,
+            "files": hf_shards(
+                "opencsg/chinese-cosmopedia", "data/{i}", ".parquet", 20, start=0, width=5,
+                cache_dir="data/raw/files/chinese_cosmopedia",
+            ),
+            "est_tokens": 1200000000,
+            "quota_tokens": 1200000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
-            "notes": "OpenCSG Chinese Cosmopedia 单个分片，按配额抽样。",
+            "notes": "OpenCSG Chinese Cosmopedia 分片（00000-00019）；按配额流式抽样。",
         },
         {
             "name": "smoltalk_chinese",
@@ -161,21 +203,23 @@ def build_catalog() -> dict:
             "fields": ["conversations", "system_prompt_key", "classify", "difficulty"],
             "format": "parquet",
             "adapter": "conversations_parquet",
+            # 补齐此前漏登记的 math / reasoning / translate / planning / editing 等子集。
             "files": [
                 hf_file("opencsg/smoltalk-chinese", f"{name}.parquet",
                         f"data/raw/files/smoltalk_chinese/{name}.parquet")
                 for name in [
-                    "safe", "coding", "math23k_zh_fixed", "summary", "advice-seeking",
+                    "safe", "coding", "math23k_zh_fixed", "math", "summary", "advice-seeking",
                     "everyday", "creative-writing", "information-seeking", "rewrite",
-                    "format-constrain",
+                    "format-constrain", "reasoning", "translate", "planning", "editing",
+                    "brainstorming", "data-analysis", "document-qa", "role-playing",
                 ]
             ],
-            "est_tokens": 60000000,
-            "quota_tokens": 50000000,
+            "est_tokens": 200000000,
+            "quota_tokens": 200000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
-            "notes": "OpenCSG Smoltalk-Chinese 子集，作为通用对话 SFT 数据；配额调高以保持通用对话占比 60%–70%。",
+            "notes": "OpenCSG Smoltalk-Chinese 全子集，作为通用对话 SFT 数据；配额调高以保持通用对话占比 60%–70%。",
         },
         {
             "name": "skypile",
@@ -187,13 +231,20 @@ def build_catalog() -> dict:
             "fields": ["text"],
             "format": "jsonl",
             "adapter": "text_jsonl",
-            "files": [hf_file("Skywork/SkyPile-150B", "data/2020-40_zh_head_0000.jsonl")],
-            "est_tokens": 400000000,
-            "quota_tokens": 30000000,
+            # 登记 2020-40_zh 全部 head+middle 分片（单片约 1.27GB）。
+            "files": (
+                [hf_file("Skywork/SkyPile-150B", f"data/2020-40_zh_head_{i:04d}.jsonl")
+                 for i in range(18)]
+                + [hf_file("Skywork/SkyPile-150B", f"data/2020-40_zh_middle_{i:04d}.jsonl")
+                   for i in range(22)]
+            ),
+            "est_tokens": 4000000000,
+            "quota_tokens": 4000000000,
             "quota_samples": None,
             "priority": 3,
             "enabled": True,
-            "notes": "SkyPile 中文预训练集，流式读取前若干 MB，达到配额即停止。",
+            "notes": "SkyPile 中文预训练集，登记 2020-40_zh 的 head+middle 共 40 个分片；"
+                     "每个分片约 1.27GB，按配额流式读取，命中即停。",
         },
         {
             "name": "miniyuanyuan",
@@ -206,13 +257,13 @@ def build_catalog() -> dict:
             "format": "jsonl",
             "adapter": "text_jsonl",
             "files": [hf_file("ChuckleNT/MiniYuanYuan-MiniMind-Pretrain",
-                              "pretrain_miniyuanyuan_raw.jsonl")],
+                             "pretrain_miniyuanyuan_raw.jsonl")],
             "est_tokens": 200000000,
-            "quota_tokens": 30000000,
+            "quota_tokens": 200000000,
             "quota_samples": None,
             "priority": 3,
             "enabled": True,
-            "notes": "MiniYuanYuan 中文预训练语料，流式抽样。",
+            "notes": "MiniYuanYuan 中文预训练语料（约 2.96 亿字），全量流式抓取。",
         },
         {
             "name": "cci3_hq",
@@ -226,7 +277,7 @@ def build_catalog() -> dict:
             "adapter": "text_jsonl",
             "files": [],
             "est_tokens": 500000000,
-            "quota_tokens": 40000000,
+            "quota_tokens": 500000000,
             "quota_samples": None,
             "priority": 4,
             "enabled": False,
@@ -243,14 +294,17 @@ def build_catalog() -> dict:
             "fields": ["conversations", "original_source", "original_teacher", "trial_name"],
             "format": "parquet",
             "adapter": "agenttrove_parquet",
-            "files": [hf_file("open-thoughts/AgentTrove", "data/train-00001-of-00038.parquet",
-                              "data/raw/files/agenttrove/train-00001-of-00038.parquet")],
-            "est_tokens": 300000000,
-            "quota_tokens": 20000000,
-            "quota_samples": 5000,
+            # 登记全部 38 个分片（每片约 350-400MB）。
+            "files": hf_shards(
+                "open-thoughts/AgentTrove", "data/train-{i}", "-of-00038.parquet", 38, start=1, width=5,
+                cache_dir="data/raw/files/agenttrove",
+            ),
+            "est_tokens": 1200000000,
+            "quota_tokens": 1200000000,
+            "quota_samples": None,
             "priority": 1,
             "enabled": True,
-            "notes": "AgentTrove 单分片前 5000 条轨迹，过滤后统一格式。",
+            "notes": "AgentTrove 全部 38 个分片，按配额顺序流式抽样；不再限制 5000 条样本。",
         },
         {
             "name": "ultradata_sft_agent",
@@ -262,14 +316,19 @@ def build_catalog() -> dict:
             "fields": ["uuid", "messages", "tools", "source", "domain"],
             "format": "jsonl",
             "adapter": "ultradata_jsonl",
-            "files": [hf_file("openbmb/UltraData-SFT-Agent-2609",
-                              "data/Tool_Use/Tool_Use_part-5-of-9.jsonl")],
-            "est_tokens": 80000000,
-            "quota_tokens": 12000000,
-            "quota_samples": 8000,
+            # Tool_Use 全部 9 个分片 + Code_Agent 全部 7 个分片。
+            "files": (
+                [hf_file("openbmb/UltraData-SFT-Agent-2609",
+                         f"data/Tool_Use/Tool_Use_part-{i}-of-9.jsonl") for i in range(1, 10)]
+                + [hf_file("openbmb/UltraData-SFT-Agent-2609",
+                           f"data/Code_Agent/Code_Agent_part-{i}-of-7.jsonl") for i in range(1, 8)]
+            ),
+            "est_tokens": 800000000,
+            "quota_tokens": 800000000,
+            "quota_samples": None,
             "priority": 1,
             "enabled": True,
-            "notes": "UltraData-SFT-Agent 的 Tool_Use 子集，流式抽样。",
+            "notes": "UltraData-SFT-Agent 的 Tool_Use（9 片）与 Code_Agent（7 片）子集，按配额流式抽样。",
         },
         {
             "name": "apigen_mt_5k",
@@ -283,11 +342,11 @@ def build_catalog() -> dict:
             "adapter": "apigen_json",
             "files": [hf_file("Salesforce/APIGen-MT-5k", "apigen-mt_5k.json")],
             "est_tokens": 15000000,
-            "quota_tokens": 10000000,
-            "quota_samples": 5000,
+            "quota_tokens": 15000000,
+            "quota_samples": None,
             "priority": 2,
             "enabled": True,
-            "notes": "APIGen 经过验证的函数调用数据，流式解析 JSON 数组。",
+            "notes": "APIGen 经过验证的函数调用数据，流式解析 JSON 数组，全量抓取。",
         },
         {
             "name": "tool_use_dpo_100k",
@@ -301,11 +360,12 @@ def build_catalog() -> dict:
             "adapter": "tool_dpo_jsonl",
             "files": [hf_file("stindardlogic/tool-use-dpo-100k", "tool-use-dpo-100k.jsonl")],
             "est_tokens": 5000000,
-            "quota_tokens": 4000000,
-            "quota_samples": 10000,
+            "quota_tokens": 5000000,
+            "quota_samples": None,
             "priority": 3,
-            "enabled": True,
-            "notes": "工具使用偏好数据，取 prompt+chosen 转为工具对话样本；该数据集存在大量重复行，去重后唯一 prompt/chosen 对很少。",
+            "enabled": False,
+            "notes": "该数据集存在大量完全重复行（上次清洗 10000 条仅剩 23 条），"
+                     "扩量无收益，默认禁用；如需偏好数据请换源。",
         },
         {
             "name": "whiteswan_agentic_a1",
@@ -318,13 +378,13 @@ def build_catalog() -> dict:
             "format": "jsonl",
             "adapter": "whiteswan_jsonl",
             "files": [hf_file("ankushthakurr09/whiteswan_agentic_A1",
-                              "raw_data/preprocessed/whiteswan_xlam_25k_clean.jsonl")],
+                             "raw_data/preprocessed/whiteswan_xlam_25k_clean.jsonl")],
             "est_tokens": 5000000,
-            "quota_tokens": 4000000,
-            "quota_samples": 5000,
+            "quota_tokens": 5000000,
+            "quota_samples": None,
             "priority": 3,
             "enabled": True,
-            "notes": "whiteswan agentic 工具调用数据，只抽样子集。",
+            "notes": "whiteswan agentic 工具调用数据，全量抓取。",
         },
         # ---------------- 层 C：自合成与离线蒸馏 ----------------
         {
@@ -403,11 +463,16 @@ def main() -> None:
 
     enabled = [s for s in catalog["sources"] if s["enabled"]]
     total_quota = sum(int(s.get("quota_tokens") or 0) for s in enabled)
+    total_est = sum(int(s.get("est_tokens") or 0) for s in enabled)
+    total_files = sum(len(s.get("files") or []) for s in enabled)
     print(f"已写入 {out}")
-    print(f"数据源总数: {len(catalog['sources'])}，启用: {len(enabled)}，启用源配额合计约 {total_quota:,} token")
+    print(f"数据源总数: {len(catalog['sources'])}，启用: {len(enabled)}，"
+          f"启用源登记文件数: {total_files}")
+    print(f"启用源预计 token 合计约 {total_est:,}（配额合计 {total_quota:,}）")
     for s in catalog["sources"]:
         flag = "启用" if s["enabled"] else "跳过"
-        print(f"  [{flag}] {s['name']} ({s['layer']}/{s['kind']}) quota={s.get('quota_tokens')} samples={s.get('quota_samples')}")
+        print(f"  [{flag}] {s['name']} ({s['layer']}/{s['kind']}) "
+              f"quota={s.get('quota_tokens')} files={len(s.get('files') or [])}")
 
 
 if __name__ == "__main__":

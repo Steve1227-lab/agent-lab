@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import json
+import math
 import mmap
 import random
 import sys
@@ -182,6 +183,25 @@ def degrade(
     return cfg, seq_len, batch_size, False
 
 
+def lr_at_step(step: int, total_steps: int, base_lr: float, warmup: int,
+                schedule: str, min_ratio: float) -> float:
+    """按步数返回学习率。
+
+    - warmup：从 base_lr * (step+1)/warmup 线性升到 base_lr。
+    - cosine：从 base_lr 余弦衰减到 base_lr * min_ratio。
+    - constant：恒定 base_lr。
+    step 为 0-based（即将执行的步）。
+    """
+    if schedule == "constant":
+        return base_lr
+    if warmup > 0 and step < warmup:
+        return base_lr * float(step + 1) / float(warmup)
+    denom = max(total_steps - warmup, 1)
+    progress = min(max((step - warmup) / denom, 0.0), 1.0)
+    cos = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return base_lr * (min_ratio + (1.0 - min_ratio) * cos)
+
+
 def save_checkpoint(
     path: Path,
     model: TinyLM,
@@ -248,6 +268,13 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--grad-accum", type=int, default=8)
     parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--lr-min-ratio", type=float, default=0.1,
+                        help="cosine 衰减的最小学习率比例（相对 --lr）")
+    parser.add_argument("--warmup-steps", type=int, default=500,
+                        help="线性 warmup 步数；0 表示关闭")
+    parser.add_argument("--lr-schedule", choices=["constant", "cosine"], default="constant",
+                        help="constant=恒定学习率（旧行为）；cosine=warmup 后余弦衰减"
+                             "（长训练推荐）")
     parser.add_argument("--weight-decay", type=float, default=0.01)
     parser.add_argument("--max-grad-norm", type=float, default=1.0)
     parser.add_argument("--d-model", type=int, default=384)
@@ -380,6 +407,13 @@ def main() -> None:
     use_checkpoint = bool(args.grad_checkpoint)
 
     while step < args.steps:
+        # 每步设置学习率（warmup -> cosine 衰减）
+        cur_lr = lr_at_step(
+            step, args.steps, args.lr, args.warmup_steps,
+            args.lr_schedule, args.lr_min_ratio,
+        )
+        for pg in optimizer.param_groups:
+            pg["lr"] = cur_lr
         optimizer.zero_grad(set_to_none=True)
         try:
             step_loss_sum = 0.0

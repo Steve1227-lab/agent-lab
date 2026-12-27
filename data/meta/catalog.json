@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-26T17:26:20.676161+00:00",
+  "updated_at": "2026-12-27T12:07:02.540680+00:00",
   "project": "agent-lab",
   "description": "全源数据登记表：记录名称、平台、许可、字段、预计 token、配额、优先级与启用状态。",
   "sources": [
@@ -23,17 +23,22 @@
       "adapter": "text_parquet",
       "files": [
         {
-          "path": "pretrain_nano.parquet",
-          "url": "https://www.modelscope.cn/api/v1/datasets/caiwangzsnm/tinybrain-dataset/repo?Revision=master&FilePath=pretrain_nano.parquet",
-          "cache": "data/raw/files/tinybrain/pretrain_nano.parquet"
+          "path": "pretrain_mini.parquet",
+          "url": "https://www.modelscope.cn/api/v1/datasets/caiwangzsnm/tinybrain-dataset/repo?Revision=master&FilePath=pretrain_mini.parquet",
+          "cache": "data/raw/files/tinybrain/pretrain_mini.parquet"
+        },
+        {
+          "path": "pretrain_base.parquet",
+          "url": "https://www.modelscope.cn/api/v1/datasets/caiwangzsnm/tinybrain-dataset/repo?Revision=master&FilePath=pretrain_base.parquet",
+          "cache": "data/raw/files/tinybrain/pretrain_base.parquet"
         }
       ],
-      "est_tokens": 200000000,
-      "quota_tokens": 80000000,
+      "est_tokens": 2000000000,
+      "quota_tokens": 2000000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
-      "notes": "tinybrain 预训练语料较小档（pretrain_nano），按配额抽样，不整包塞入训练。"
+      "notes": "tinybrain 预训练语料 mini 档（pretrain_mini，约 5B token 级）+ base 档；按配额流式抽样，命中配额即停。"
     },
     {
       "name": "minimind_pretrain",
@@ -51,14 +56,18 @@
         {
           "path": "pretrain_t2t_mini.jsonl",
           "url": "https://hf-mirror.com/datasets/jingyaogong/minimind_dataset/resolve/main/pretrain_t2t_mini.jsonl"
+        },
+        {
+          "path": "pretrain_t2t.jsonl",
+          "url": "https://hf-mirror.com/datasets/jingyaogong/minimind_dataset/resolve/main/pretrain_t2t.jsonl"
         }
       ],
-      "est_tokens": 400000000,
-      "quota_tokens": 50000000,
+      "est_tokens": 1500000000,
+      "quota_tokens": 1500000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
-      "notes": "MiniMind 清洗后高质量预训练语料（mini 档），流式抽样。"
+      "notes": "MiniMind 清洗后高质量预训练语料；mini 档先跑，随后流式读全量 pretrain_t2t。"
     },
     {
       "name": "tinystories_en",
@@ -83,11 +92,11 @@
         }
       ],
       "est_tokens": 400000000,
-      "quota_tokens": 8000000,
+      "quota_tokens": 400000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
-      "notes": "英文 TinyStories，文档以 <|endoftext|> 分隔。"
+      "notes": "英文 TinyStories，文档以 <|endoftext|> 分隔；按配额抽样。"
     },
     {
       "name": "tinystories_zh",
@@ -108,10 +117,15 @@
           "path": "data/train.parquet",
           "url": "https://hf-mirror.com/datasets/fzmnm/TinyStories-zh-3/resolve/main/data/train.parquet",
           "cache": "data/raw/files/tinystories_zh/train.parquet"
+        },
+        {
+          "path": "data/validation.parquet",
+          "url": "https://hf-mirror.com/datasets/fzmnm/TinyStories-zh-3/resolve/main/data/validation.parquet",
+          "cache": "data/raw/files/tinystories_zh/validation.parquet"
         }
       ],
       "est_tokens": 30000000,
-      "quota_tokens": 15000000,
+      "quota_tokens": 30000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
@@ -131,17 +145,112 @@
       "adapter": "text_parquet",
       "files": [
         {
-          "path": "tele/00117.parquet",
-          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00117.parquet",
-          "cache": "data/raw/files/chinese_fineweb_edu/tele_00117.parquet"
+          "path": "tele/00001.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00001.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00001.parquet"
+        },
+        {
+          "path": "tele/00002.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00002.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00002.parquet"
+        },
+        {
+          "path": "tele/00003.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00003.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00003.parquet"
+        },
+        {
+          "path": "tele/00004.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00004.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00004.parquet"
+        },
+        {
+          "path": "tele/00005.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00005.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00005.parquet"
+        },
+        {
+          "path": "tele/00006.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00006.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00006.parquet"
+        },
+        {
+          "path": "tele/00007.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00007.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00007.parquet"
+        },
+        {
+          "path": "tele/00008.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00008.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00008.parquet"
+        },
+        {
+          "path": "tele/00009.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00009.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00009.parquet"
+        },
+        {
+          "path": "tele/00010.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00010.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00010.parquet"
+        },
+        {
+          "path": "tele/00011.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00011.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00011.parquet"
+        },
+        {
+          "path": "tele/00012.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00012.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00012.parquet"
+        },
+        {
+          "path": "tele/00013.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00013.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00013.parquet"
+        },
+        {
+          "path": "tele/00014.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00014.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00014.parquet"
+        },
+        {
+          "path": "tele/00015.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00015.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00015.parquet"
+        },
+        {
+          "path": "tele/00016.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00016.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00016.parquet"
+        },
+        {
+          "path": "tele/00017.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00017.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00017.parquet"
+        },
+        {
+          "path": "tele/00018.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00018.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00018.parquet"
+        },
+        {
+          "path": "tele/00019.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00019.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00019.parquet"
+        },
+        {
+          "path": "tele/00020.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-fineweb-edu/resolve/main/tele/00020.parquet",
+          "cache": "data/raw/files/chinese_fineweb_edu/tele/00020.parquet"
         }
       ],
-      "est_tokens": 60000000,
-      "quota_tokens": 40000000,
+      "est_tokens": 1200000000,
+      "quota_tokens": 1200000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
-      "notes": "OpenCSG Chinese Fineweb-Edu 单个分片，流式抽样。"
+      "notes": "OpenCSG Chinese Fineweb-Eedu tele 分片（1-20）；按配额流式抽样，命中即停。"
     },
     {
       "name": "chinese_cosmopedia",
@@ -160,17 +269,112 @@
       "adapter": "text_parquet",
       "files": [
         {
-          "path": "data/00057.parquet",
-          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00057.parquet",
-          "cache": "data/raw/files/chinese_cosmopedia/00057.parquet"
+          "path": "data/00000.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00000.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00000.parquet"
+        },
+        {
+          "path": "data/00001.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00001.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00001.parquet"
+        },
+        {
+          "path": "data/00002.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00002.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00002.parquet"
+        },
+        {
+          "path": "data/00003.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00003.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00003.parquet"
+        },
+        {
+          "path": "data/00004.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00004.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00004.parquet"
+        },
+        {
+          "path": "data/00005.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00005.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00005.parquet"
+        },
+        {
+          "path": "data/00006.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00006.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00006.parquet"
+        },
+        {
+          "path": "data/00007.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00007.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00007.parquet"
+        },
+        {
+          "path": "data/00008.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00008.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00008.parquet"
+        },
+        {
+          "path": "data/00009.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00009.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00009.parquet"
+        },
+        {
+          "path": "data/00010.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00010.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00010.parquet"
+        },
+        {
+          "path": "data/00011.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00011.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00011.parquet"
+        },
+        {
+          "path": "data/00012.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00012.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00012.parquet"
+        },
+        {
+          "path": "data/00013.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00013.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00013.parquet"
+        },
+        {
+          "path": "data/00014.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00014.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00014.parquet"
+        },
+        {
+          "path": "data/00015.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00015.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00015.parquet"
+        },
+        {
+          "path": "data/00016.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00016.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00016.parquet"
+        },
+        {
+          "path": "data/00017.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00017.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00017.parquet"
+        },
+        {
+          "path": "data/00018.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00018.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00018.parquet"
+        },
+        {
+          "path": "data/00019.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/chinese-cosmopedia/resolve/main/data/00019.parquet",
+          "cache": "data/raw/files/chinese_cosmopedia/00019.parquet"
         }
       ],
-      "est_tokens": 120000000,
-      "quota_tokens": 40000000,
+      "est_tokens": 1200000000,
+      "quota_tokens": 1200000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
-      "notes": "OpenCSG Chinese Cosmopedia 单个分片，按配额抽样。"
+      "notes": "OpenCSG Chinese Cosmopedia 分片（00000-00019）；按配额流式抽样。"
     },
     {
       "name": "smoltalk_chinese",
@@ -202,6 +406,11 @@
           "path": "math23k_zh_fixed.parquet",
           "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/math23k_zh_fixed.parquet",
           "cache": "data/raw/files/smoltalk_chinese/math23k_zh_fixed.parquet"
+        },
+        {
+          "path": "math.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/math.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/math.parquet"
         },
         {
           "path": "summary.parquet",
@@ -237,14 +446,54 @@
           "path": "format-constrain.parquet",
           "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/format-constrain.parquet",
           "cache": "data/raw/files/smoltalk_chinese/format-constrain.parquet"
+        },
+        {
+          "path": "reasoning.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/reasoning.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/reasoning.parquet"
+        },
+        {
+          "path": "translate.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/translate.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/translate.parquet"
+        },
+        {
+          "path": "planning.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/planning.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/planning.parquet"
+        },
+        {
+          "path": "editing.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/editing.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/editing.parquet"
+        },
+        {
+          "path": "brainstorming.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/brainstorming.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/brainstorming.parquet"
+        },
+        {
+          "path": "data-analysis.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/data-analysis.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/data-analysis.parquet"
+        },
+        {
+          "path": "document-qa.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/document-qa.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/document-qa.parquet"
+        },
+        {
+          "path": "role-playing.parquet",
+          "url": "https://hf-mirror.com/datasets/opencsg/smoltalk-chinese/resolve/main/role-playing.parquet",
+          "cache": "data/raw/files/smoltalk_chinese/role-playing.parquet"
         }
       ],
-      "est_tokens": 60000000,
-      "quota_tokens": 50000000,
+      "est_tokens": 200000000,
+      "quota_tokens": 200000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
-      "notes": "OpenCSG Smoltalk-Chinese 子集，作为通用对话 SFT 数据；配额调高以保持通用对话占比 60%–70%。"
+      "notes": "OpenCSG Smoltalk-Chinese 全子集，作为通用对话 SFT 数据；配额调高以保持通用对话占比 60%–70%。"
     },
     {
       "name": "skypile",
@@ -262,14 +511,170 @@
         {
           "path": "data/2020-40_zh_head_0000.jsonl",
           "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0000.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0001.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0001.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0002.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0002.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0003.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0003.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0004.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0004.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0005.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0005.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0006.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0006.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0007.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0007.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0008.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0008.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0009.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0009.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0010.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0010.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0011.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0011.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0012.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0012.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0013.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0013.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0014.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0014.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0015.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0015.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0016.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0016.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_head_0017.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_head_0017.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0000.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0000.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0001.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0001.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0002.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0002.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0003.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0003.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0004.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0004.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0005.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0005.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0006.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0006.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0007.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0007.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0008.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0008.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0009.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0009.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0010.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0010.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0011.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0011.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0012.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0012.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0013.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0013.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0014.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0014.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0015.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0015.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0016.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0016.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0017.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0017.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0018.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0018.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0019.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0019.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0020.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0020.jsonl"
+        },
+        {
+          "path": "data/2020-40_zh_middle_0021.jsonl",
+          "url": "https://hf-mirror.com/datasets/Skywork/SkyPile-150B/resolve/main/data/2020-40_zh_middle_0021.jsonl"
         }
       ],
-      "est_tokens": 400000000,
-      "quota_tokens": 30000000,
+      "est_tokens": 4000000000,
+      "quota_tokens": 4000000000,
       "quota_samples": null,
       "priority": 3,
       "enabled": true,
-      "notes": "SkyPile 中文预训练集，流式读取前若干 MB，达到配额即停止。"
+      "notes": "SkyPile 中文预训练集，登记 2020-40_zh 的 head+middle 共 40 个分片；每个分片约 1.27GB，按配额流式读取，命中即停。"
     },
     {
       "name": "miniyuanyuan",
@@ -290,11 +695,11 @@
         }
       ],
       "est_tokens": 200000000,
-      "quota_tokens": 30000000,
+      "quota_tokens": 200000000,
       "quota_samples": null,
       "priority": 3,
       "enabled": true,
-      "notes": "MiniYuanYuan 中文预训练语料，流式抽样。"
+      "notes": "MiniYuanYuan 中文预训练语料（约 2.96 亿字），全量流式抓取。"
     },
     {
       "name": "cci3_hq",
@@ -310,7 +715,7 @@
       "adapter": "text_jsonl",
       "files": [],
       "est_tokens": 500000000,
-      "quota_tokens": 40000000,
+      "quota_tokens": 500000000,
       "quota_samples": null,
       "priority": 4,
       "enabled": false,
@@ -336,14 +741,199 @@
           "path": "data/train-00001-of-00038.parquet",
           "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00001-of-00038.parquet",
           "cache": "data/raw/files/agenttrove/train-00001-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00002-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00002-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00002-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00003-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00003-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00003-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00004-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00004-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00004-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00005-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00005-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00005-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00006-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00006-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00006-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00007-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00007-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00007-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00008-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00008-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00008-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00009-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00009-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00009-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00010-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00010-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00010-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00011-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00011-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00011-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00012-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00012-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00012-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00013-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00013-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00013-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00014-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00014-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00014-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00015-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00015-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00015-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00016-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00016-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00016-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00017-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00017-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00017-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00018-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00018-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00018-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00019-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00019-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00019-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00020-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00020-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00020-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00021-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00021-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00021-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00022-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00022-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00022-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00023-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00023-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00023-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00024-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00024-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00024-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00025-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00025-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00025-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00026-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00026-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00026-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00027-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00027-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00027-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00028-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00028-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00028-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00029-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00029-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00029-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00030-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00030-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00030-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00031-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00031-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00031-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00032-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00032-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00032-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00033-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00033-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00033-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00034-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00034-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00034-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00035-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00035-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00035-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00036-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00036-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00036-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00037-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00037-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00037-of-00038.parquet"
+        },
+        {
+          "path": "data/train-00038-of-00038.parquet",
+          "url": "https://hf-mirror.com/datasets/open-thoughts/AgentTrove/resolve/main/data/train-00038-of-00038.parquet",
+          "cache": "data/raw/files/agenttrove/train-00038-of-00038.parquet"
         }
       ],
-      "est_tokens": 300000000,
-      "quota_tokens": 20000000,
-      "quota_samples": 5000,
+      "est_tokens": 1200000000,
+      "quota_tokens": 1200000000,
+      "quota_samples": null,
       "priority": 1,
       "enabled": true,
-      "notes": "AgentTrove 单分片前 5000 条轨迹，过滤后统一格式。"
+      "notes": "AgentTrove 全部 38 个分片，按配额顺序流式抽样；不再限制 5000 条样本。"
     },
     {
       "name": "ultradata_sft_agent",
@@ -363,16 +953,76 @@
       "adapter": "ultradata_jsonl",
       "files": [
         {
+          "path": "data/Tool_Use/Tool_Use_part-1-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-1-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-2-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-2-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-3-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-3-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-4-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-4-of-9.jsonl"
+        },
+        {
           "path": "data/Tool_Use/Tool_Use_part-5-of-9.jsonl",
           "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-5-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-6-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-6-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-7-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-7-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-8-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-8-of-9.jsonl"
+        },
+        {
+          "path": "data/Tool_Use/Tool_Use_part-9-of-9.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Tool_Use/Tool_Use_part-9-of-9.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-1-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-1-of-7.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-2-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-2-of-7.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-3-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-3-of-7.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-4-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-4-of-7.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-5-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-5-of-7.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-6-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-6-of-7.jsonl"
+        },
+        {
+          "path": "data/Code_Agent/Code_Agent_part-7-of-7.jsonl",
+          "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-7-of-7.jsonl"
         }
       ],
-      "est_tokens": 80000000,
-      "quota_tokens": 12000000,
-      "quota_samples": 8000,
+      "est_tokens": 800000000,
+      "quota_tokens": 800000000,
+      "quota_samples": null,
       "priority": 1,
       "enabled": true,
-      "notes": "UltraData-SFT-Agent 的 Tool_Use 子集，流式抽样。"
+      "notes": "UltraData-SFT-Agent 的 Tool_Use（9 片）与 Code_Agent（7 片）子集，按配额流式抽样。"
     },
     {
       "name": "apigen_mt_5k",
@@ -395,11 +1045,11 @@
         }
       ],
       "est_tokens": 15000000,
-      "quota_tokens": 10000000,
-      "quota_samples": 5000,
+      "quota_tokens": 15000000,
+      "quota_samples": null,
       "priority": 2,
       "enabled": true,
-      "notes": "APIGen 经过验证的函数调用数据，流式解析 JSON 数组。"
+      "notes": "APIGen 经过验证的函数调用数据，流式解析 JSON 数组，全量抓取。"
     },
     {
       "name": "tool_use_dpo_100k",
@@ -424,11 +1074,11 @@
         }
       ],
       "est_tokens": 5000000,
-      "quota_tokens": 4000000,
-      "quota_samples": 10000,
+      "quota_tokens": 5000000,
+      "quota_samples": null,
       "priority": 3,
-      "enabled": true,
-      "notes": "工具使用偏好数据，取 prompt+chosen 转为工具对话样本；该数据集存在大量重复行，去重后唯一 prompt/chosen 对很少。"
+      "enabled": false,
+      "notes": "该数据集存在大量完全重复行（上次清洗 10000 条仅剩 23 条），扩量无收益，默认禁用；如需偏好数据请换源。"
     },
     {
       "name": "whiteswan_agentic_a1",
@@ -451,11 +1101,11 @@
         }
       ],
       "est_tokens": 5000000,
-      "quota_tokens": 4000000,
-      "quota_samples": 5000,
+      "quota_tokens": 5000000,
+      "quota_samples": null,
       "priority": 3,
       "enabled": true,
-      "notes": "whiteswan agentic 工具调用数据，只抽样子集。"
+      "notes": "whiteswan agentic 工具调用数据，全量抓取。"
     },
     {
       "name": "synth_tools",
