@@ -117,6 +117,21 @@ def load_tokenizer(tokenizer_dir: Path):
     return ByteTokenizer(), "byte"
 
 
+def compact_tools_schema(tools: list[dict]) -> list[dict]:
+    """把工具定义压缩为短格式（name + args 类型），避免长 JSON 挤占 512 上下文。"""
+    out = []
+    for t in tools:
+        if not isinstance(t, dict):
+            continue
+        params = (t.get("parameters") or {}).get("properties") or {}
+        args = {
+            k: (v.get("type", "string") if isinstance(v, dict) else "string")
+            for k, v in params.items()
+        }
+        out.append({"name": t.get("name", ""), "args": args})
+    return out
+
+
 def render_example(
     rec: dict,
     tokenizer,
@@ -143,7 +158,9 @@ def render_example(
         if system_content is None:
             system_content = DEFAULT_SYSTEM
         if tools:
-            tools_json = json.dumps(tools, ensure_ascii=False, separators=(",", ":"))
+            tools_json = json.dumps(
+                compact_tools_schema(tools), ensure_ascii=False, separators=(",", ":")
+            )
             system_content = (system_content + "\n可用工具（JSON）：" + tools_json).strip()
         if not rest:
             return None
