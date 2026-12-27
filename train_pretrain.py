@@ -93,7 +93,8 @@ class PackedTokens:
             raise ValueError(
                 f"tokens.bin 大小 {file_size} 小于 meta 记录的 {expected} 字节，文件可能不完整"
             )
-        self._mm = mmap.mmap(self._file.fileno(), length=0, access=mmap.ACCESS_READ)
+        # 使用 COPY 模式：写时复制，避免 torch.frombuffer 对只读 buffer 的警告
+        self._mm = mmap.mmap(self._file.fileno(), length=0, access=mmap.ACCESS_COPY)
 
     def close(self) -> None:
         try:
@@ -179,6 +180,35 @@ def save_checkpoint(
     torch.save(ckpt, path)
 
 
+@torch.no_grad()
+def evaluate_val(
+    model: TinyLM,
+    val_packed: "PackedTokens",
+    batch_size: int,
+    seq_len: int,
+    device: torch.device,
+    amp_enabled: bool,
+    amp_dtype: torch.dtype,
+    val_batches: int,
+    seed: int = 20240101,
+) -> float:
+    """在固定验证集抽样上计算平均 loss，用于判断是否过拟合。"""
+    was_training = model.training
+    model.eval()
+    rng = random.Random(seed)
+    total = 0.0
+    for _ in range(val_batches):
+        batch = val_packed.sample_batch(batch_size, seq_len, rng)
+        x = batch[:, :-1].to(device)
+        y = batch[:, 1:].to(device)
+        with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=amp_enabled):
+            _, loss, _ = model(x, targets=y)
+        total += float(loss.detach().item())
+    if was_training:
+        model.train()
+    return total / max(val_batches, 1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="agent-lab 预训练（memmap 流式采样）")
     parser.add_argument("--model", choices=["dense", "moe"], default="dense")
@@ -201,6 +231,8 @@ def main() -> None:
     parser.add_argument("--resume", default=None, help="断点 checkpoint 路径")
     parser.add_argument("--save-every", type=int, default=200)
     parser.add_argument("--log-every", type=int, default=10)
+    parser.add_argument("--val-every", type=int, default=500, help="每多少步算一次验证集 loss，0 表示关闭")
+    parser.add_argument("--val-batches", type=int, default=20, help="验证集抽样 batch 数")
     parser.add_argument("--grad-checkpoint", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="outputs")
@@ -222,6 +254,17 @@ def main() -> None:
         f"数据: {args.data_dir} docs={len(packed.docs)} "
         f"tokens={packed.total_doc_tokens:,} vocab={packed.vocab_size} dtype={packed.dtype_name}"
     )
+
+    val_packed: PackedTokens | None = None
+    if args.val_every > 0:
+        try:
+            val_packed = PackedTokens(Path(args.data_dir), split="val")
+            print(
+                f"验证集: docs={len(val_packed.docs)} tokens={val_packed.total_doc_tokens:,} "
+                f"每 {args.val_every} 步评估 {args.val_batches} 个 batch"
+            )
+        except ValueError:
+            print("[提示] data/packed 没有 val 划分，跳过验证集评估")
 
     kind = args.model
     use_moe = kind == "moe"
@@ -337,6 +380,16 @@ def main() -> None:
                     f"tokens/s={tps:.0f}"
                 )
 
+            if val_packed is not None and step % args.val_every == 0:
+                val_loss = evaluate_val(
+                    model, val_packed, batch_size, seq_len, device,
+                    amp_enabled, amp_dtype, args.val_batches,
+                )
+                print(
+                    f"  [val] step {step} val_loss={val_loss:.4f} "
+                    f"gap={val_loss - last_loss:+.4f}"
+                )
+
             if step % args.save_every == 0 and step < args.steps:
                 save_checkpoint(
                     latest_path, model, optimizer, cfg, step, seed, kind, last_loss, tokenizer_type
@@ -379,6 +432,8 @@ def main() -> None:
         final_path, model, optimizer, cfg, step, seed, kind, last_loss, tokenizer_type
     )
     packed.close()
+    if val_packed is not None:
+        val_packed.close()
     print(f"[pretrain-{kind}] 完成: step={step} final_loss={last_loss:.4f} 保存={final_path}")
 
 
