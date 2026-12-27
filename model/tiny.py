@@ -88,10 +88,14 @@ class TinyConfig:
     n_shared_experts: int = 1
     top_k: int = 1
     aux_loss_coef: float = 0.01
+    use_rope: bool = False
+    rope_theta: float = 10000.0
 
     def __post_init__(self) -> None:
         if self.d_model % self.n_heads != 0:
             raise ValueError(f"d_model={self.d_model} 必须能被 n_heads={self.n_heads} 整除")
+        if self.use_rope and (self.d_model // self.n_heads) % 2 != 0:
+            raise ValueError("use_rope=True 时 head_dim 必须为偶数")
         if self.use_moe:
             if self.n_experts < 1:
                 raise ValueError("n_experts 必须 >= 1")
@@ -140,10 +144,27 @@ class MultiHeadSelfAttention(nn.Module):
         self.n_heads = config.n_heads
         self.head_dim = config.d_model // config.n_heads
         self.dropout = config.dropout
+        self.use_rope = bool(getattr(config, "use_rope", False))
+        self.rope_theta = float(getattr(config, "rope_theta", 10000.0))
         self.q_proj = nn.Linear(config.d_model, config.d_model, bias=False)
         self.k_proj = nn.Linear(config.d_model, config.d_model, bias=False)
         self.v_proj = nn.Linear(config.d_model, config.d_model, bias=False)
         self.o_proj = nn.Linear(config.d_model, config.d_model, bias=False)
+
+    def _apply_rope(self, x: torch.Tensor) -> torch.Tensor:
+        """对 (B, H, T, D) 应用旋转位置编码。"""
+        seqlen = x.size(2)
+        half = self.head_dim // 2
+        inv_freq = 1.0 / (
+            self.rope_theta
+            ** (torch.arange(0, half, device=x.device, dtype=torch.float32) * 2.0 / self.head_dim)
+        )
+        positions = torch.arange(seqlen, device=x.device, dtype=torch.float32)
+        angles = torch.outer(positions, inv_freq)  # (T, half)
+        cos = angles.cos().to(x.dtype).unsqueeze(0).unsqueeze(0)
+        sin = angles.sin().to(x.dtype).unsqueeze(0).unsqueeze(0)
+        x1, x2 = x[..., :half], x[..., half:]
+        return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
 
     def forward(
         self,
@@ -154,6 +175,9 @@ class MultiHeadSelfAttention(nn.Module):
         q = self.q_proj(x).view(bsz, seqlen, self.n_heads, self.head_dim).transpose(1, 2)
         k = self.k_proj(x).view(bsz, seqlen, self.n_heads, self.head_dim).transpose(1, 2)
         v = self.v_proj(x).view(bsz, seqlen, self.n_heads, self.head_dim).transpose(1, 2)
+        if self.use_rope:
+            q = self._apply_rope(q)
+            k = self._apply_rope(k)
 
         dropout_p = self.dropout if self.training else 0.0
         if attention_mask is None:
@@ -264,7 +288,9 @@ class TinyLM(nn.Module):
         super().__init__()
         self.config = config
         self.tok_emb = nn.Embedding(config.vocab_size, config.d_model)
-        self.pos_emb = nn.Embedding(config.seq_len, config.d_model)
+        self.use_rope = bool(getattr(config, "use_rope", False))
+        if not self.use_rope:
+            self.pos_emb = nn.Embedding(config.seq_len, config.d_model)
         self.dropout = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([TinyBlock(config) for _ in range(config.n_layers)])
         self.norm = RMSNorm(config.d_model)
@@ -299,8 +325,11 @@ class TinyLM(nn.Module):
                 attention_mask = attention_mask[:, -self.config.seq_len:]
             seqlen = self.config.seq_len
 
-        positions = torch.arange(seqlen, device=input_ids.device).unsqueeze(0)
-        x = self.dropout(self.tok_emb(input_ids) + self.pos_emb(positions))
+        x = self.tok_emb(input_ids)
+        if not self.use_rope:
+            positions = torch.arange(seqlen, device=input_ids.device).unsqueeze(0)
+            x = x + self.pos_emb(positions)
+        x = self.dropout(x)
 
         aux_loss = input_ids.new_zeros((), dtype=torch.float32)
         for block in self.blocks:

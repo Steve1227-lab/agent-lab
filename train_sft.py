@@ -367,6 +367,8 @@ def main() -> None:
     parser.add_argument("--n-shared-experts", type=int, default=1)
     parser.add_argument("--top-k", type=int, default=1)
     parser.add_argument("--aux-loss-coef", type=float, default=0.01)
+    parser.add_argument("--use-rope", action="store_true", help="使用 RoPE（仅从头训练时生效）")
+    parser.add_argument("--rope-theta", type=float, default=10000.0)
     parser.add_argument("--save-every", type=int, default=100)
     parser.add_argument("--log-every", type=int, default=10)
     parser.add_argument("--grad-checkpoint", action="store_true")
@@ -424,6 +426,8 @@ def main() -> None:
             n_shared_experts=args.n_shared_experts,
             top_k=args.top_k,
             aux_loss_coef=args.aux_loss_coef,
+            use_rope=bool(args.use_rope),
+            rope_theta=float(args.rope_theta),
         )
         model = TinyLM(cfg).to(device)
 

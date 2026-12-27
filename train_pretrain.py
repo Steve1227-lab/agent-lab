@@ -102,24 +102,53 @@ class PackedTokens:
         finally:
             self._file.close()
 
-    def sample_batch(self, batch_size: int, seq_len: int, rng: random.Random) -> torch.Tensor:
-        """返回 (B, seq_len + 1) 的 long 张量，按文档边界截断并用 EOS 补齐。"""
+    def _read_tokens(self, start: int, n: int) -> torch.Tensor:
+        return torch.frombuffer(
+            self._mm, dtype=self.torch_dtype, count=n, offset=start * self.item_size
+        ).to(torch.long)
+
+    def sample_batch(
+        self,
+        batch_size: int,
+        seq_len: int,
+        rng: random.Random,
+        cross_doc: bool = False,
+    ) -> torch.Tensor:
+        """返回 (B, seq_len + 1) 的 long 张量。
+
+        cross_doc=False：按文档边界截断并用 EOS 补齐；
+        cross_doc=True：跨文档拼接填满 seq_len+1，适合长上下文训练避免大量 padding。
+        """
         rows = []
         for _ in range(batch_size):
-            r = rng.randrange(self.total_doc_tokens)
-            doc_i = bisect.bisect_right(self.cum_lengths, r)
-            doc_offset, doc_len = self.docs[doc_i]
-            start = doc_offset + rng.randrange(doc_len)
-            remaining = doc_offset + doc_len - start
-            n = min(seq_len + 1, remaining)
-            byte_offset = start * self.item_size
-            chunk = torch.frombuffer(
-                self._mm, dtype=self.torch_dtype, count=n, offset=byte_offset
-            ).to(torch.long)
-            if n < seq_len + 1:
-                pad = torch.full((seq_len + 1 - n,), self.eos_id, dtype=torch.long)
-                chunk = torch.cat([chunk, pad], dim=0)
-            rows.append(chunk)
+            if not cross_doc:
+                r = rng.randrange(self.total_doc_tokens)
+                doc_i = bisect.bisect_right(self.cum_lengths, r)
+                doc_offset, doc_len = self.docs[doc_i]
+                start = doc_offset + rng.randrange(doc_len)
+                remaining = doc_offset + doc_len - start
+                n = min(seq_len + 1, remaining)
+                chunk = self._read_tokens(start, n)
+                if n < seq_len + 1:
+                    pad = torch.full((seq_len + 1 - n,), self.eos_id, dtype=torch.long)
+                    chunk = torch.cat([chunk, pad], dim=0)
+                rows.append(chunk)
+            else:
+                need = seq_len + 1
+                parts = []
+                doc_i = rng.randrange(len(self.docs))
+                doc_offset, doc_len = self.docs[doc_i]
+                rel = rng.randrange(doc_len)
+                take = min(need, doc_len - rel)
+                parts.append(self._read_tokens(doc_offset + rel, take))
+                need -= take
+                while need > 0:
+                    doc_i = (doc_i + 1) % len(self.docs)
+                    doc_offset, doc_len = self.docs[doc_i]
+                    take = min(need, doc_len)
+                    parts.append(self._read_tokens(doc_offset, take))
+                    need -= take
+                rows.append(torch.cat(parts) if len(parts) > 1 else parts[0])
         return torch.stack(rows, dim=0)
 
 
@@ -191,6 +220,7 @@ def evaluate_val(
     amp_dtype: torch.dtype,
     val_batches: int,
     seed: int = 20240101,
+    cross_doc: bool = False,
 ) -> float:
     """在固定验证集抽样上计算平均 loss，用于判断是否过拟合。"""
     was_training = model.training
@@ -198,7 +228,7 @@ def evaluate_val(
     rng = random.Random(seed)
     total = 0.0
     for _ in range(val_batches):
-        batch = val_packed.sample_batch(batch_size, seq_len, rng)
+        batch = val_packed.sample_batch(batch_size, seq_len, rng, cross_doc=cross_doc)
         x = batch[:, :-1].to(device)
         y = batch[:, 1:].to(device)
         with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=amp_enabled):
@@ -228,6 +258,9 @@ def main() -> None:
     parser.add_argument("--n-shared-experts", type=int, default=1)
     parser.add_argument("--top-k", type=int, default=1)
     parser.add_argument("--aux-loss-coef", type=float, default=0.01)
+    parser.add_argument("--use-rope", action="store_true", help="使用 RoPE 位置编码（新模型，支持长上下文）")
+    parser.add_argument("--rope-theta", type=float, default=10000.0)
+    parser.add_argument("--pack-cross-doc", action="store_true", help="跨文档拼接采样，长上下文训练避免 padding")
     parser.add_argument("--resume", default=None, help="断点 checkpoint 路径")
     parser.add_argument("--save-every", type=int, default=200)
     parser.add_argument("--log-every", type=int, default=10)
@@ -293,7 +326,11 @@ def main() -> None:
         start_step = int(ckpt.get("step", 0))
         seed = int(ckpt.get("seed", args.seed))
         tokenizer_type = ckpt.get("tokenizer", "byte")
-        seq_len = min(seq_len, cfg.seq_len)
+        if cfg.use_rope:
+            # RoPE 可在续训时提升上下文长度
+            cfg.seq_len = max(cfg.seq_len, seq_len)
+        else:
+            seq_len = min(seq_len, cfg.seq_len)
         print(f"已恢复断点: {resume_path} step={start_step}")
     else:
         cfg = TinyConfig(
@@ -308,6 +345,8 @@ def main() -> None:
             n_shared_experts=args.n_shared_experts,
             top_k=args.top_k,
             aux_loss_coef=args.aux_loss_coef,
+            use_rope=bool(args.use_rope),
+            rope_theta=float(args.rope_theta),
         )
         model = TinyLM(cfg).to(device)
         optimizer = torch.optim.AdamW(
@@ -321,6 +360,7 @@ def main() -> None:
     print(
         f"模型: kind={kind} params={n_params:,} d_model={cfg.d_model} "
         f"n_layers={cfg.n_layers} n_heads={cfg.n_heads} ffn={cfg.ffn_hidden} "
+        f"experts={cfg.n_experts}+{cfg.n_shared_experts} rope={cfg.use_rope} "
         f"seq={seq_len} batch={batch_size} grad_accum={args.grad_accum} lr={args.lr}"
     )
 
@@ -346,7 +386,9 @@ def main() -> None:
             step_aux_sum = 0.0
             for micro in range(args.grad_accum):
                 rng = random.Random(seed + step * 100003 + micro * 7919)
-                batch = packed.sample_batch(batch_size, seq_len, rng)
+                batch = packed.sample_batch(
+                    batch_size, seq_len, rng, cross_doc=bool(args.pack_cross_doc)
+                )
                 x = batch[:, :-1].to(device)
                 y = batch[:, 1:].to(device)
 
@@ -384,6 +426,7 @@ def main() -> None:
                 val_loss = evaluate_val(
                     model, val_packed, batch_size, seq_len, device,
                     amp_enabled, amp_dtype, args.val_batches,
+                    cross_doc=bool(args.pack_cross_doc),
                 )
                 print(
                     f"  [val] step {step} val_loss={val_loss:.4f} "
