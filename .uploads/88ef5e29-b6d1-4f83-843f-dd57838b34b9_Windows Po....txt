@@ -1,0 +1,199 @@
+Windows PowerShell 5.1
+版权所有 (C) Microsoft Corporation。保留所有权利。
+
+PS C:\Users\Harry\Python Studio\agent-lab> python -m pip install -r requirements-data.txt
+Collecting pyarrow>=15 (from -r requirements-data.txt (line 3))
+  Downloading pyarrow-27.0.0-cp314-cp314-win_amd64.whl.metadata (3.0 kB)
+Requirement already satisfied: huggingface_hub>=0.20 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from -r requirements-data.txt (line 4)) (2.4.0)
+Collecting requests>=2.28 (from -r requirements-data.txt (line 5))
+  Downloading requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+Requirement already satisfied: tqdm>=4.60 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from -r requirements-data.txt (line 6)) (4.67.3)
+Requirement already satisfied: click<9.0.0,>=8.4.2 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (8.5.1)
+Requirement already satisfied: filelock>=3.10.0 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (3.29.0)
+Requirement already satisfied: fsspec>=2023.5.0 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (2026.4.0)
+Requirement already satisfied: hf-xet<2.0.0,>=1.6.0 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (1.8.0)
+Requirement already satisfied: httpx2<3,>=2.0.0 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (2.16.0)
+Requirement already satisfied: packaging>=20.9 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (26.2)
+Requirement already satisfied: pyyaml>=5.1 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (6.0.3)
+Requirement already satisfied: typing-extensions>=4.1.0 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (4.15.0)
+Requirement already satisfied: anyio>=4.10 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from httpx2<3,>=2.0.0->huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (4.13.0)
+Requirement already satisfied: httpcore2==2.16.0 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from httpx2<3,>=2.0.0->huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (2.16.0)
+Requirement already satisfied: idna>=3.18 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from httpx2<3,>=2.0.0->huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (3.20)
+Requirement already satisfied: truststore>=0.10 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from httpx2<3,>=2.0.0->huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (0.10.5)
+Requirement already satisfied: h11>=0.16 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from httpcore2==2.16.0->httpx2<3,>=2.0.0->huggingface_hub>=0.20->-r requirements-data.txt (line 4)) (0.16.0)
+Requirement already satisfied: charset_normalizer<4,>=2 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from requests>=2.28->-r requirements-data.txt (line 5)) (3.5.2)
+Collecting urllib3<3,>=1.26 (from requests>=2.28->-r requirements-data.txt (line 5))
+  Downloading urllib3-2.8.1-py3-none-any.whl.metadata (6.9 kB)
+Requirement already satisfied: certifi>=2023.5.7 in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from requests>=2.28->-r requirements-data.txt (line 5)) (2026.5.20)
+Requirement already satisfied: colorama in C:\Users\Administrator\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from tqdm>=4.60->-r requirements-data.txt (line 6)) (0.4.6)
+Downloading pyarrow-27.0.0-cp314-cp314-win_amd64.whl (30.8 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 30.8/30.8 MB 56.7 MB/s  0:00:00
+Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+Downloading urllib3-2.8.1-py3-none-any.whl (137 kB)
+Installing collected packages: urllib3, pyarrow, requests
+Successfully installed pyarrow-27.0.0 requests-2.34.2 urllib3-2.8.1
+PS C:\Users\Harry\Python Studio\agent-lab> python scripts/gen_synth_tools.py
+已生成 10000 条样本 -> data\interim\synth_tools.jsonl
+  通用对话: 6500 (65.0%)
+  工具/边界/重试: 3500 (35.0%)
+PS C:\Users\Harry\Python Studio\agent-lab> python scripts/fetch_stream.py --source all --resume
+[续传] tinybrain: file_index=0 offset=38021 samples=38021 tokens≈80017962
+[抓取] tinybrain: 文件 1/1 pretrain_nano.parquet offset=38021
+  下载 pretrain_nano.parquet: 100 MB
+  下载 pretrain_nano.parquet: 200 MB
+  下载 pretrain_nano.parquet: 300 MB
+  下载 pretrain_nano.parquet: 400 MB
+  下载 pretrain_nano.parquet: 500 MB
+  下载 pretrain_nano.parquet: 600 MB
+  下载 pretrain_nano.parquet: 700 MB
+  下载 pretrain_nano.parquet: 800 MB
+  下载 pretrain_nano.parquet: 900 MB
+  下载 pretrain_nano.parquet: 1000 MB
+  下载 pretrain_nano.parquet: 1100 MB
+  下载 pretrain_nano.parquet: 1200 MB
+  下载 pretrain_nano.parquet: 1300 MB
+  下载 pretrain_nano.parquet: 1400 MB
+  下载 pretrain_nano.parquet: 1500 MB
+  下载 pretrain_nano.parquet: 1600 MB
+  下载 pretrain_nano.parquet: 1700 MB
+  下载 pretrain_nano.parquet: 1800 MB
+  下载 pretrain_nano.parquet: 1900 MB
+  下载完成 pretrain_nano.parquet: 1957.0 MB
+[结束] tinybrain: samples=38022 est_tokens=80018130 done=False 用时 47.4s
+[续传] minimind_pretrain: file_index=0 offset=169480419 samples=332617 tokens≈50000022
+[抓取] minimind_pretrain: 文件 1/1 pretrain_t2t_mini.jsonl offset=169480419
+[结束] minimind_pretrain: samples=332618 est_tokens=50000212 done=False 用时 2.1s
+[续传] tinystories_en: file_index=1 offset=13205079 samples=36515 tokens≈8000255
+[抓取] tinystories_en: 文件 2/2 TinyStories-train.txt offset=13205079
+[结束] tinystories_en: samples=36516 est_tokens=8000407 done=False 用时 2.0s
+[续传] tinystories_zh: file_index=0 offset=9717 samples=9717 tokens≈15002037
+[抓取] tinystories_zh: 文件 1/1 data/train.parquet offset=9717
+  下载 train.parquet: 100 MB
+  下载完成 train.parquet: 119.2 MB
+[结束] tinystories_zh: samples=9718 est_tokens=15003182 done=False 用时 7.8s
+[续传] chinese_fineweb_edu: file_index=0 offset=29179 samples=29179 tokens≈40001428
+[抓取] chinese_fineweb_edu: 文件 1/1 tele/00117.parquet offset=29179
+  下载 tele_00117.parquet: 100 MB
+  下载完成 tele_00117.parquet: 189.0 MB
+[结束] chinese_fineweb_edu: samples=29180 est_tokens=40002704 done=False 用时 11.1s
+[续传] chinese_cosmopedia: file_index=0 offset=15054 samples=15054 tokens≈40000355
+[抓取] chinese_cosmopedia: 文件 1/1 data/00057.parquet offset=15054
+  下载 00057.parquet: 100 MB
+  下载 00057.parquet: 200 MB
+  下载 00057.parquet: 300 MB
+  下载 00057.parquet: 400 MB
+  下载 00057.parquet: 500 MB
+  下载 00057.parquet: 600 MB
+  下载完成 00057.parquet: 664.2 MB
+[结束] chinese_cosmopedia: samples=15055 est_tokens=40009667 done=False 用时 445.9s
+[续传] smoltalk_chinese: file_index=1 offset=27260 samples=39876 tokens≈50000372
+[抓取] smoltalk_chinese: 文件 2/10 coding.parquet offset=27260
+  下载 coding.parquet: 100 MB
+  下载完成 coding.parquet: 121.7 MB
+[结束] smoltalk_chinese: samples=39877 est_tokens=50001667 done=False 用时 14.9s
+[续传] skypile: file_index=0 offset=98720045 samples=34834 tokens≈30001568
+[抓取] skypile: 文件 1/1 data/2020-40_zh_head_0000.jsonl offset=98720045
+[结束] skypile: samples=34835 est_tokens=30002435 done=False 用时 2.2s
+[续传] miniyuanyuan: file_index=0 offset=105226059 samples=443344 tokens≈30000053
+[抓取] miniyuanyuan: 文件 1/1 pretrain_miniyuanyuan_raw.jsonl offset=105226059
+[结束] miniyuanyuan: samples=443345 est_tokens=30000118 done=False 用时 2.5s
+[续传] agenttrove: file_index=0 offset=3245 samples=3245 tokens≈20016462
+[抓取] agenttrove: 文件 1/1 data/train-00001-of-00038.parquet offset=3245
+  下载 train-00001-of-00038.parquet: 100 MB
+  下载 train-00001-of-00038.parquet: 200 MB
+  下载 train-00001-of-00038.parquet: 300 MB
+  下载完成 train-00001-of-00038.parquet: 395.8 MB
+[结束] agenttrove: samples=3246 est_tokens=20020753 done=False 用时 31.0s
+[续传] ultradata_sft_agent: file_index=0 offset=59241835 samples=8000 tokens≈2925744
+[抓取] ultradata_sft_agent: 文件 1/1 data/Tool_Use/Tool_Use_part-5-of-9.jsonl offset=59241835
+[结束] ultradata_sft_agent: samples=8001 est_tokens=2925836 done=False 用时 2.4s
+[续传] apigen_mt_5k: file_index=0 offset=3195 samples=3195 tokens≈10000264
+[抓取] apigen_mt_5k: 文件 1/1 apigen-mt_5k.json offset=3195
+[结束] apigen_mt_5k: samples=3196 est_tokens=10002385 done=False 用时 7.0s
+[续传] tool_use_dpo_100k: file_index=0 offset=6760339 samples=10000 tokens≈793438
+[抓取] tool_use_dpo_100k: 文件 1/1 tool-use-dpo-100k.jsonl offset=6760339
+[结束] tool_use_dpo_100k: samples=10001 est_tokens=793512 done=False 用时 3.3s
+[续传] whiteswan_agentic_a1: file_index=0 offset=2004332 samples=5000 tokens≈346185
+[抓取] whiteswan_agentic_a1: 文件 1/1 raw_data/preprocessed/whiteswan_xlam_25k_clean.jsonl offset=2004332
+[结束] whiteswan_agentic_a1: samples=5001 est_tokens=346222 done=False 用时 1.9s
+PS C:\Users\Harry\Python Studio\agent-lab> Get-ChildItem data/interim, data/raw -Filter *.jsonl
+
+
+    目录: C:\Users\Harry\Python Studio\agent-lab\data\interim
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        2026/12/27      9:50          18423 agenttrove.jsonl
+-a----        2026/12/27      9:50          20279 apigen_mt_5k.jsonl
+-a----        2026/12/27      9:49          30205 chinese_cosmopedia.jsonl
+-a----        2026/12/27      9:41           4480 chinese_fineweb_edu.jsonl
+-a----        2026/12/27      9:41            714 minimind_pretrain.jsonl
+-a----        2026/12/27      9:49            318 miniyuanyuan.jsonl
+-a----        2026/12/27      9:49           2955 skypile.jsonl
+-a----        2026/12/27      9:49           5192 smoltalk_chinese.jsonl
+-a----        2026/12/27      9:40       18826096 synth_tools.jsonl
+-a----        2026/12/27      9:41            918 tinybrain.jsonl
+-a----        2026/12/27      9:41            720 tinystories_en.jsonl
+-a----        2026/12/27      9:41           3911 tinystories_zh.jsonl
+-a----        2026/12/27      9:50            708 tool_use_dpo_100k.jsonl
+-a----        2026/12/27      9:50           2057 ultradata_sft_agent.jsonl
+-a----        2026/12/27      9:50            375 whiteswan_agentic_a1.jsonl
+
+
+    目录: C:\Users\Harry\Python Studio\agent-lab\data\raw
+
+
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        2026/12/27      9:50          18335 agenttrove.jsonl
+-a----        2026/12/27      9:50          20832 apigen_mt_5k.jsonl
+-a----        2026/12/27      9:49          30104 chinese_cosmopedia.jsonl
+-a----        2026/12/27      9:41           4382 chinese_fineweb_edu.jsonl
+-a----        2026/12/27      9:41            620 minimind_pretrain.jsonl
+-a----        2026/12/27      9:49            234 miniyuanyuan.jsonl
+-a----        2026/12/27      9:49           2881 skypile.jsonl
+-a----        2026/12/27      9:49           5092 smoltalk_chinese.jsonl
+-a----        2026/12/27      9:41            835 tinybrain.jsonl
+-a----        2026/12/27      9:41            632 tinystories_en.jsonl
+-a----        2026/12/27      9:41           3823 tinystories_zh.jsonl
+-a----        2026/12/27      9:50            666 tool_use_dpo_100k.jsonl
+-a----        2026/12/27      9:50           3344 ultradata_sft_agent.jsonl
+-a----        2026/12/27      9:50            275 whiteswan_agentic_a1.jsonl
+
+
+PS C:\Users\Harry\Python Studio\agent-lab> python scripts/clean_filter.py
+[清洗] data\interim\agenttrove.jsonl
+[清洗] data\interim\apigen_mt_5k.jsonl
+[清洗] data\interim\chinese_cosmopedia.jsonl
+[清洗] data\interim\chinese_fineweb_edu.jsonl
+[清洗] data\interim\minimind_pretrain.jsonl
+[清洗] data\interim\miniyuanyuan.jsonl
+[清洗] data\interim\skypile.jsonl
+[清洗] data\interim\smoltalk_chinese.jsonl
+[清洗] data\interim\synth_tools.jsonl
+[清洗] data\interim\tinybrain.jsonl
+[清洗] data\interim\tinystories_en.jsonl
+[清洗] data\interim\tinystories_zh.jsonl
+[清洗] data\interim\tool_use_dpo_100k.jsonl
+[清洗] data\interim\ultradata_sft_agent.jsonl
+[清洗] data\interim\whiteswan_agentic_a1.jsonl
+[完成] 共读取 10014，保留 8289，丢弃 1725
+  pretrain=8 sft_general=6486 sft_tools=1795
+  去重率=17.2259%
+  丢弃原因: {'duplicate_exact': 221, 'duplicate_near': 1504}
+  报告已写入 data\meta\report.json
+PS C:\Users\Harry\Python Studio\agent-lab> python scripts/tokenize_pack.py --input data/processed --tokenizer bpe --vocab-size 8192 --seq-len 512
+[tokenizer] 从语料抽样 4,000,000 字符训练 BPE（vocab=8192）
+[tokenizer] 抽样 3477 篇，4,000,086 字符
+[bpe] merge 500/7932 pair=(554, 143) count=340
+[bpe] merge 1000/7932 pair=(636, 55) count=50
+[bpe] merge 1500/7932 pair=(343, 167) count=4
+[bpe] 训练完成: vocab_size=2169 merges=1909
+[打包] data\processed\pretrain.jsonl -> kind=pretrain
+[打包] data\processed\sft_general.jsonl -> kind=general
+[打包] data\processed\sft_tools.jsonl -> kind=tools
+[完成] docs=8289 tokens=5,950,871 dtype=uint16 tokens.bin=11.4 MB
+  splits={'train': 8130, 'val': 159} kinds={'pretrain': 8, 'general': 6486, 'tools': 1795}
+  用时 1.9s，输出目录 data\packed
+PS C:\Users\Harry\Python Studio\agent-lab>
