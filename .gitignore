@@ -21,3 +21,6 @@ data/val/
 Thumbs.db
 .idea/
 .vscode/
+
+# 上传的临时日志与附件
+.uploads/
