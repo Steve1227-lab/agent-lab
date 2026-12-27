@@ -30,6 +30,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from model.tiny import (  # noqa: E402
+    BOS_ID,
+    EOS_ID,
     PAD_ID,
     ByteTokenizer,
     TinyConfig,
@@ -124,8 +126,8 @@ def render_example(
     """把一条样本渲染为 (input_ids, labels)，长度 seq_len，labels 已对齐 next-token。"""
     if "text" in rec and not rec.get("messages"):
         text = str(rec.get("text") or "")
-        ids = [tokenizer.bos_id] + tokenizer.encode(text) + [tokenizer.eos_id]
-        labels = list(ids) if not loss_mask else [tokenizer.bos_id] + ids[1:]
+        ids = [BOS_ID] + tokenizer.encode(text) + [EOS_ID]
+        labels = list(ids) if not loss_mask else [BOS_ID] + ids[1:]
         if loss_mask:
             labels[0] = -100
     else:
@@ -146,7 +148,7 @@ def render_example(
         if not rest:
             return None
 
-        ids: list[int] = [tokenizer.bos_id]
+        ids: list[int] = [BOS_ID]
         labels: list[int] = [-100]
 
         def add(text: str, trainable: bool) -> None:
