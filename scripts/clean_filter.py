@@ -304,23 +304,36 @@ def validate_and_route(rec: dict, source: str):
 
 
 def iter_input_files(interim_dir: Path, raw_dir: Path, extra_inputs: list[str]):
-    files = []
+    """收集所有已下载/已适配的 JSONL。
+
+    递归扫描目录，避免下载脚本或手工整理后数据落在子目录时被漏掉；
+    同时若 raw 目录下存在与 interim 同名的文件，以 interim 为准，避免重复处理。
+    """
+    files: list[Path] = []
     interim_stems = set()
     if interim_dir.exists():
-        for p in sorted(interim_dir.glob("*.jsonl")):
-            files.append(p)
-            interim_stems.add(p.stem)
+        for p in sorted(interim_dir.rglob("*.jsonl")):
+            if p.is_file():
+                files.append(p)
+                interim_stems.add(p.stem)
     if raw_dir.exists():
-        for p in sorted(raw_dir.glob("*.jsonl")):
-            if p.stem not in interim_stems:
+        for p in sorted(raw_dir.rglob("*.jsonl")):
+            if p.is_file() and p.stem not in interim_stems:
                 files.append(p)
     for item in extra_inputs:
         p = Path(item)
         if p.is_dir():
-            files.extend(sorted(p.glob("*.jsonl")))
+            files.extend(sorted(q for q in p.rglob("*.jsonl") if q.is_file()))
         elif p.exists():
             files.append(p)
-    return files
+    seen = set()
+    out = []
+    for p in files:
+        key = str(p.resolve())
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
 
 
 def main() -> None:

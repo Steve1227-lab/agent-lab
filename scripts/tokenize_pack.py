@@ -92,24 +92,37 @@ def render_record(rec: dict, kind: str) -> str:
     return render_chat(rec)
 
 
+def infer_kind(stem: str, rec: dict) -> str:
+    """按文件名与内容判断样本类型；无法从文件名判断时按内容归类。"""
+    low = stem.lower()
+    if "pretrain" in low:
+        return "pretrain"
+    if "general" in low or "chat" in low:
+        return "general"
+    if "tool" in low:
+        return "tools"
+    if "text" in rec and not rec.get("messages"):
+        return "pretrain"
+    msgs = rec.get("messages") or []
+    if rec.get("tools") or any(isinstance(m, dict) and m.get("role") == "tool" for m in msgs):
+        return "tools"
+    return "general"
+
+
 def collect_input_files(inputs: list[str]) -> list[Path]:
+    """收集输入目录/文件下的全部 JSONL（递归），确保所有已下载并清洗的数据都被打包。"""
     files: list[Path] = []
     for item in inputs:
         p = Path(item)
         if p.is_dir():
-            for name in ("pretrain.jsonl", "sft_general.jsonl", "sft_tools.jsonl"):
-                fp = p / name
-                if fp.exists():
-                    files.append(fp)
-            if not files or all(f.parent != p for f in files):
-                files.extend(sorted(p.glob("*.jsonl")))
+            files.extend(sorted(q for q in p.rglob("*.jsonl") if q.is_file()))
         elif p.exists():
             files.append(p)
     # 去重并保持顺序
     seen = set()
     out = []
     for f in files:
-        key = str(f)
+        key = str(f.resolve())
         if key not in seen:
             seen.add(key)
             out.append(f)
@@ -117,11 +130,23 @@ def collect_input_files(inputs: list[str]) -> list[Path]:
 
 
 def gather_training_sample(files: list[Path], max_chars: int) -> list[str]:
-    texts = []
+    """从所有输入文件均匀抽样文本训练 tokenizer，避免只看到第一个大文件。"""
+    if not files or max_chars <= 0:
+        return []
+    per_file = max(1, max_chars // len(files))
+    texts: list[str] = []
     total = 0
-    for path in files:
+    consumed_lines: dict[Path, int] = {}
+
+    def scan(path: Path, quota: int, skip_lines: int) -> int:
+        nonlocal total
+        read = 0
+        added_chars = 0
         with open(path, "r", encoding="utf-8", errors="replace") as f:
-            for line in f:
+            for line_idx, line in enumerate(f):
+                if line_idx < skip_lines:
+                    continue
+                read += 1
                 line = line.strip()
                 if not line:
                     continue
@@ -133,9 +158,23 @@ def gather_training_sample(files: list[Path], max_chars: int) -> list[str]:
                 if not text:
                     continue
                 texts.append(text)
+                added_chars += len(text)
                 total += len(text)
-                if total >= max_chars:
-                    return texts
+                if added_chars >= quota or total >= max_chars:
+                    break
+        consumed_lines[path] = skip_lines + read
+        return added_chars
+
+    for path in files:
+        if total >= max_chars:
+            break
+        scan(path, per_file, 0)
+    # 若各文件配额未凑满 max_chars，再从各文件已读位置之后补足
+    if total < max_chars:
+        for path in files:
+            if total >= max_chars:
+                break
+            scan(path, max_chars - total, consumed_lines.get(path, 0))
     return texts
 
 
@@ -208,13 +247,7 @@ def main() -> None:
     with open(tokens_path, "wb") as tok_f, open(index_path, "w", encoding="utf-8") as idx_f:
         for path in files:
             stem = path.stem
-            if "pretrain" in stem:
-                kind = "pretrain"
-            elif "general" in stem:
-                kind = "general"
-            else:
-                kind = "tools"
-            print(f"[打包] {path} -> kind={kind}")
+            print(f"[打包] {path}")
             with open(path, "r", encoding="utf-8", errors="replace") as f:
                 for line in f:
                     line = line.strip()
@@ -226,6 +259,10 @@ def main() -> None:
                     except Exception:
                         skipped_docs += 1
                         continue
+                    if not isinstance(rec, dict):
+                        skipped_docs += 1
+                        continue
+                    kind = infer_kind(stem, rec)
                     text = render_record(rec, kind)
                     if not text:
                         skipped_docs += 1

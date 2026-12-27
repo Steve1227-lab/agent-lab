@@ -132,13 +132,12 @@ def compact_tools_schema(tools: list[dict]) -> list[dict]:
     return out
 
 
-def render_example(
+def render_full(
     rec: dict,
     tokenizer,
-    seq_len: int,
     loss_mask: bool,
 ) -> tuple[list[int], list[int]] | None:
-    """把一条样本渲染为 (input_ids, labels)，长度 seq_len，labels 已对齐 next-token。"""
+    """把一条样本渲染为完整的 (input_ids, labels)，不做截断。"""
     if "text" in rec and not rec.get("messages"):
         text = str(rec.get("text") or "")
         ids = [BOS_ID] + tokenizer.encode(text) + [EOS_ID]
@@ -197,16 +196,57 @@ def render_example(
 
     if len(ids) < 2:
         return None
-    if len(ids) > seq_len + 1:
-        ids = ids[:seq_len + 1]
-        labels = labels[:seq_len + 1]
-    if loss_mask and all(v == -100 for v in labels[1:seq_len + 1]):
-        return None
-    pad_len = seq_len + 1 - len(ids)
-    if pad_len > 0:
-        ids = ids + [PAD_ID] * pad_len
-        labels = labels + [-100] * pad_len
-    return ids[:seq_len], labels[1:seq_len + 1]
+    return ids, labels
+
+
+def chunk_examples(
+    ids: list[int],
+    labels: list[int],
+    seq_len: int,
+    loss_mask: bool,
+) -> list[tuple[list[int], list[int]]]:
+    """把一条长样本切成多个 seq_len 窗口，保证尾部内容也进入训练而不被丢弃。"""
+    windows: list[tuple[list[int], list[int]]] = []
+    n = len(ids)
+    if n < 2:
+        return windows
+    for start in range(0, n - 1, seq_len):
+        x = ids[start:start + seq_len]
+        y = labels[start + 1:start + seq_len + 1]
+        if len(x) < 2:
+            continue
+        if loss_mask and all(v == -100 for v in y):
+            continue
+        if len(x) < seq_len:
+            x = x + [PAD_ID] * (seq_len - len(x))
+        if len(y) < seq_len:
+            y = y + [-100] * (seq_len - len(y))
+        windows.append((x[:seq_len], y[:seq_len]))
+    return windows
+
+
+def render_examples(
+    rec: dict,
+    tokenizer,
+    seq_len: int,
+    loss_mask: bool,
+) -> list[tuple[list[int], list[int]]]:
+    full = render_full(rec, tokenizer, loss_mask)
+    if full is None:
+        return []
+    ids, labels = full
+    return chunk_examples(ids, labels, seq_len, loss_mask)
+
+
+def render_example(
+    rec: dict,
+    tokenizer,
+    seq_len: int,
+    loss_mask: bool,
+) -> tuple[list[int], list[int]] | None:
+    """兼容旧接口：返回第一条窗口 (input_ids, labels)。"""
+    windows = render_examples(rec, tokenizer, seq_len, loss_mask)
+    return windows[0] if windows else None
 
 
 def resolve_data_paths(data_args: list[str] | None) -> list[Path]:
@@ -215,7 +255,7 @@ def resolve_data_paths(data_args: list[str] | None) -> list[Path]:
         for item in data_args:
             p = Path(item)
             if p.is_dir():
-                paths.extend(sorted(p.glob("*.jsonl")))
+                paths.extend(sorted(q for q in p.rglob("*.jsonl") if q.is_file()))
             elif p.exists():
                 paths.append(p)
             else:
@@ -223,11 +263,14 @@ def resolve_data_paths(data_args: list[str] | None) -> list[Path]:
         if not paths:
             raise FileNotFoundError("SFT 数据目录中没有 jsonl 文件")
         return paths
-    mixed = Path("data/processed/sft_mixed.jsonl")
-    if mixed.exists():
-        return [mixed]
+    processed = Path("data/processed")
+    if processed.exists():
+        all_files = sorted(q for q in processed.rglob("*.jsonl") if q.is_file())
+        if all_files:
+            return all_files
     fallback = [
         p for p in (
+            Path("data/processed/sft_mixed.jsonl"),
             Path("data/processed/sft_general.jsonl"),
             Path("data/processed/sft_tools.jsonl"),
         ) if p.exists()
@@ -249,6 +292,8 @@ def load_examples(
     t_in: list[torch.Tensor] = []
     t_out: list[torch.Tensor] = []
     skipped = 0
+    docs_used = 0
+    windows = 0
     for path in files:
         name = path.name.lower()
         is_tools_file = "tool" in name
@@ -265,27 +310,59 @@ def load_examples(
                 if not isinstance(rec, dict):
                     skipped += 1
                     continue
-                result = render_example(rec, tokenizer, seq_len, loss_mask)
-                if result is None:
+                examples = render_examples(rec, tokenizer, seq_len, loss_mask)
+                if not examples:
                     skipped += 1
                     continue
-                ids, labels = result
-                inp = torch.tensor(ids, dtype=torch.int16)
-                out = torch.tensor(labels, dtype=torch.int16)
-                is_tools = is_tools_file or bool(rec.get("tools"))
-                if is_tools:
-                    t_in.append(inp)
-                    t_out.append(out)
-                else:
-                    g_in.append(inp)
-                    g_out.append(out)
+                is_tools = is_tools_file or bool(rec.get("tools")) or any(
+                    isinstance(m, dict) and (
+                        m.get("role") == "tool" or "<tool_call>" in str(m.get("content") or "")
+                    )
+                    for m in (rec.get("messages") or [])
+                )
+                docs_used += 1
+                for ids, labels in examples:
+                    inp = torch.tensor(ids, dtype=torch.int16)
+                    out = torch.tensor(labels, dtype=torch.int16)
+                    windows += 1
+                    if is_tools:
+                        t_in.append(inp)
+                        t_out.append(out)
+                    else:
+                        g_in.append(inp)
+                        g_out.append(out)
     print(
-        f"SFT 样本: general={len(g_in)} tools={len(t_in)} skipped={skipped} "
+        f"SFT 样本: general={len(g_in)} tools={len(t_in)} "
+        f"docs={docs_used} windows={windows} skipped={skipped} "
         f"loss_mask={loss_mask}"
     )
     if not g_in and not t_in:
         raise ValueError("SFT 数据清洗后没有可用样本")
     return g_in, g_out, t_in, t_out
+
+
+class EpochSampler:
+    """按打乱后的顺序遍历全部样本，遍历完一轮再重新打乱，避免有放回随机采样长期漏样本。"""
+
+    def __init__(self, n: int, seed: int):
+        self.n = n
+        self.rng = random.Random(seed)
+        self.order: list[int] = []
+        self.pos = 0
+        self.epochs = 0
+
+    def _refill(self) -> None:
+        self.order = list(range(self.n))
+        self.rng.shuffle(self.order)
+        self.pos = 0
+        self.epochs += 1
+
+    def next_index(self) -> int:
+        if self.pos >= len(self.order):
+            self._refill()
+        idx = self.order[self.pos]
+        self.pos += 1
+        return idx
 
 
 def is_oom(exc: BaseException) -> bool:
@@ -339,8 +416,8 @@ def main() -> None:
         "--data",
         nargs="+",
         default=None,
-        help="SFT jsonl 路径或目录，默认优先 data/processed/sft_mixed.jsonl，"
-        "否则用 sft_general.jsonl + sft_tools.jsonl",
+        help="SFT jsonl 路径或目录，默认读取 data/processed 下全部 jsonl"
+        "（含 pretrain.jsonl、sft_general.jsonl、sft_tools.jsonl）",
     )
     parser.add_argument("--steps", type=int, default=200)
     parser.add_argument("--seq-len", type=int, default=512)
@@ -465,12 +542,15 @@ def main() -> None:
     latest_path = out_dir / f"sft_{kind}_latest.pt"
     final_path = out_dir / f"sft_{kind}.pt"
 
+    g_sampler = EpochSampler(len(g_in), args.seed) if has_general else None
+    t_sampler = EpochSampler(len(t_in), args.seed + 1) if has_tools else None
+
     def pick_example(rng: random.Random) -> tuple[torch.Tensor, torch.Tensor]:
         use_general = (rng.random() < general_prob) if has_general else False
         if use_general:
-            i = rng.randrange(len(g_in))
+            i = g_sampler.next_index()
             return g_in[i], g_out[i]
-        i = rng.randrange(len(t_in))
+        i = t_sampler.next_index()
         return t_in[i], t_out[i]
 
     use_checkpoint = bool(args.grad_checkpoint)
@@ -494,6 +574,9 @@ def main() -> None:
                     ys.append(out)
                 x = torch.stack(xs).to(device).long()
                 y = torch.stack(ys).to(device).long()
+                if x.size(1) > seq_len:
+                    x = x[:, :seq_len]
+                    y = y[:, :seq_len]
 
                 with torch.amp.autocast("cuda", dtype=amp_dtype, enabled=amp_enabled):
                     logits, loss, aux = model(

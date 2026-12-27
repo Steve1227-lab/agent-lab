@@ -3,6 +3,7 @@
 支持：
 - Dense / MoE 开关（--model dense|moe）
 - 断点续训（--resume）
+- 默认 epoch 顺序采样（--data-order epoch），完整覆盖所有已打包数据
 - BF16 autocast、SDPA、AdamW、梯度累积、梯度裁剪、激活检查点
 - 定期保存 latest 与最终 checkpoint
 - OOM 自动降级（seq_len → batch_size → ffn_hidden → n_layers）并给出清晰提示
@@ -62,6 +63,8 @@ class PackedTokens:
         self.eos_id = int(self.meta.get("eos_id", 259))
 
         self.docs: list[tuple[int, int]] = []
+        self.kind_counts: dict[str, int] = {}
+        self.source_counts: dict[str, int] = {}
         with open(index_path, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
@@ -77,6 +80,10 @@ class PackedTokens:
                 length = int(rec.get("length", 0))
                 if length > 0:
                     self.docs.append((offset, length))
+                    kind = str(rec.get("kind") or "unknown")
+                    self.kind_counts[kind] = self.kind_counts.get(kind, 0) + 1
+                    src = str(rec.get("source") or "unknown")
+                    self.source_counts[src] = self.source_counts.get(src, 0) + 1
         if not self.docs:
             raise ValueError(f"{index_path} 中没有 split={split} 的文档")
         self.cum_lengths: list[int] = []
@@ -96,6 +103,12 @@ class PackedTokens:
             )
         # 使用 COPY 模式：写时复制，避免 torch.frombuffer 对只读 buffer 的警告
         self._mm = mmap.mmap(self._file.fileno(), length=0, access=mmap.ACCESS_COPY)
+        # epoch 顺序采样状态：按打乱后的文档顺序完整消费每个 token
+        self._epoch_rng = random.Random(0)
+        self._epoch_order: list[int] = []
+        self._epoch_pos = 0
+        self._epoch_buf = torch.empty(0, dtype=torch.long)
+        self._epoch_buf_pos = 0
 
     def close(self) -> None:
         try:
@@ -150,6 +163,41 @@ class PackedTokens:
                     parts.append(self._read_tokens(doc_offset, take))
                     need -= take
                 rows.append(torch.cat(parts) if len(parts) > 1 else parts[0])
+        return torch.stack(rows, dim=0)
+
+    def reset_epoch(self, seed: int) -> None:
+        """重置 epoch 顺序采样：每个 epoch 内按打乱后的文档顺序消费全部 token。"""
+        self._epoch_rng = random.Random(seed)
+        self._epoch_order = []
+        self._epoch_pos = 0
+        self._epoch_buf = torch.empty(0, dtype=torch.long)
+        self._epoch_buf_pos = 0
+
+    def next_epoch_batch(self, batch_size: int, seq_len: int) -> torch.Tensor:
+        """从打乱后的文档流中顺序取 (B, seq_len + 1)，跨文档拼接且不重复丢弃 token。"""
+        need = seq_len + 1
+        rows = []
+        for _ in range(batch_size):
+            while len(self._epoch_buf) - self._epoch_buf_pos < need:
+                pieces = []
+                if self._epoch_buf_pos < len(self._epoch_buf):
+                    pieces.append(self._epoch_buf[self._epoch_buf_pos:])
+                have = sum(len(p) for p in pieces)
+                while have < need:
+                    if self._epoch_pos >= len(self._epoch_order):
+                        self._epoch_order = list(range(len(self.docs)))
+                        self._epoch_rng.shuffle(self._epoch_order)
+                        self._epoch_pos = 0
+                    doc_offset, doc_len = self.docs[self._epoch_order[self._epoch_pos]]
+                    self._epoch_pos += 1
+                    chunk = self._read_tokens(doc_offset, doc_len)
+                    pieces.append(chunk)
+                    have += len(chunk)
+                self._epoch_buf = torch.cat(pieces) if pieces else torch.empty(0, dtype=torch.long)
+                self._epoch_buf_pos = 0
+            row = self._epoch_buf[self._epoch_buf_pos:self._epoch_buf_pos + need].clone()
+            self._epoch_buf_pos += need
+            rows.append(row)
         return torch.stack(rows, dim=0)
 
 
@@ -288,6 +336,12 @@ def main() -> None:
     parser.add_argument("--use-rope", action="store_true", help="使用 RoPE 位置编码（新模型，支持长上下文）")
     parser.add_argument("--rope-theta", type=float, default=10000.0)
     parser.add_argument("--pack-cross-doc", action="store_true", help="跨文档拼接采样，长上下文训练避免 padding")
+    parser.add_argument(
+        "--data-order",
+        choices=["epoch", "random"],
+        default="epoch",
+        help="epoch=按打乱后的文档顺序完整覆盖所有数据（默认）；random=旧的有放回随机采样",
+    )
     parser.add_argument("--resume", default=None, help="断点 checkpoint 路径")
     parser.add_argument("--save-every", type=int, default=200)
     parser.add_argument("--log-every", type=int, default=10)
@@ -314,6 +368,7 @@ def main() -> None:
         f"数据: {args.data_dir} docs={len(packed.docs)} "
         f"tokens={packed.total_doc_tokens:,} vocab={packed.vocab_size} dtype={packed.dtype_name}"
     )
+    print(f"  数据类型分布: {packed.kind_counts}")
 
     val_packed: PackedTokens | None = None
     if args.val_every > 0:
@@ -383,6 +438,12 @@ def main() -> None:
         tokenizer_type = "byte" if packed.vocab_size <= ByteTokenizer.vocab_size else "bpe"
         cfg.seq_len = max(cfg.seq_len, seq_len)
 
+    packed.reset_epoch(seed)
+    if args.data_order == "epoch":
+        print("采样顺序: epoch（按打乱后的文档顺序完整覆盖所有已打包数据）")
+    else:
+        print("采样顺序: random（有放回随机采样）")
+
     n_params = sum(p.numel() for p in model.parameters())
     print(
         f"模型: kind={kind} params={n_params:,} d_model={cfg.d_model} "
@@ -419,10 +480,13 @@ def main() -> None:
             step_loss_sum = 0.0
             step_aux_sum = 0.0
             for micro in range(args.grad_accum):
-                rng = random.Random(seed + step * 100003 + micro * 7919)
-                batch = packed.sample_batch(
-                    batch_size, seq_len, rng, cross_doc=bool(args.pack_cross_doc)
-                )
+                if args.data_order == "epoch":
+                    batch = packed.next_epoch_batch(batch_size, seq_len)
+                else:
+                    rng = random.Random(seed + step * 100003 + micro * 7919)
+                    batch = packed.sample_batch(
+                        batch_size, seq_len, rng, cross_doc=bool(args.pack_cross_doc)
+                    )
                 x = batch[:, :-1].to(device)
                 y = batch[:, 1:].to(device)
 
