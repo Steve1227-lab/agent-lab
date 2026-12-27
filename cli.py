@@ -130,10 +130,31 @@ def stream_reply(
     decoder = codecs.getincrementaldecoder("utf-8")("replace")
     seq_limit = model.config.seq_len
     ids = list(prompt_ids)
-    reply_parts: list[str] = []
     amp_enabled = device.type == "cuda"
+    stop_markers = (IM_END, IM_START)
+    full_text = ""
+    printed_len = 0
+    stopped = False
+
+    def emit(piece: str) -> None:
+        nonlocal full_text, printed_len, stopped
+        if not piece or stopped:
+            return
+        full_text += piece
+        cut = len(full_text)
+        for marker in stop_markers:
+            idx = full_text.find(marker)
+            if idx != -1:
+                cut = min(cut, idx)
+        if cut > printed_len:
+            print(full_text[printed_len:cut], end="", flush=True)
+            printed_len = cut
+        if cut < len(full_text):
+            stopped = True
 
     for _ in range(max_new_tokens):
+        if stopped:
+            break
         ctx = ids if len(ids) <= seq_limit else [ids[0]] + ids[-(seq_limit - 1):]
         x = torch.tensor([ctx], dtype=torch.long, device=device)
         with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=amp_enabled):
@@ -164,17 +185,11 @@ def stream_reply(
         if next_id == EOS_ID:
             break
         ids.append(next_id)
-        piece = decoder.decode(get_bytes(next_id))
-        if piece:
-            print(piece, end="", flush=True)
-            reply_parts.append(piece)
+        emit(decoder.decode(get_bytes(next_id)))
 
-    tail = decoder.decode(b"", final=True)
-    if tail:
-        print(tail, end="", flush=True)
-        reply_parts.append(tail)
+    emit(decoder.decode(b"", final=True))
     print()
-    return "".join(reply_parts).strip()
+    return full_text[:printed_len].strip()
 
 
 def parse_args() -> argparse.Namespace:

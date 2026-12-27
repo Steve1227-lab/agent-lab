@@ -174,6 +174,9 @@ def render_example(
                 add(f"{IM_START}{role}\n", False)
                 add(content, trainable)
                 add(f"{IM_END}\n", trainable)
+        if rest[-1].get("role", "user") == "assistant":
+            ids.append(EOS_ID)
+            labels.append(EOS_ID)
 
     if len(ids) < 2:
         return None
