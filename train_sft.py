@@ -180,6 +180,8 @@ def render_example(
     if len(ids) > seq_len + 1:
         ids = ids[:seq_len + 1]
         labels = labels[:seq_len + 1]
+    if loss_mask and all(v == -100 for v in labels[1:seq_len + 1]):
+        return None
     pad_len = seq_len + 1 - len(ids)
     if pad_len > 0:
         ids = ids + [PAD_ID] * pad_len
@@ -457,6 +459,7 @@ def main() -> None:
         optimizer.zero_grad(set_to_none=True)
         try:
             step_loss_sum = 0.0
+            bad_step = False
             for micro in range(args.grad_accum):
                 rng = random.Random(args.seed + step * 100003 + micro * 7919)
                 xs = []
@@ -475,9 +478,23 @@ def main() -> None:
                     total = loss + cfg.aux_loss_coef * aux
                     scaled = total / args.grad_accum
 
+                if not bool(torch.isfinite(total)):
+                    bad_step = True
+                    break
                 scaled.backward()
                 step_loss_sum += float(total.detach().item())
                 tokens_seen += batch_size * seq_len
+
+            if not bad_step and not all(
+                bool(torch.isfinite(p.grad).all()) for p in trainable if p.grad is not None
+            ):
+                bad_step = True
+
+            if bad_step:
+                optimizer.zero_grad(set_to_none=True)
+                step += 1
+                print(f"[warn] step {step} 出现非有限 loss/梯度，已跳过更新")
+                continue
 
             torch.nn.utils.clip_grad_norm_(trainable, args.max_grad_norm)
             optimizer.step()
