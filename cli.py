@@ -20,8 +20,11 @@ import argparse
 import ast
 import codecs
 import json
+import os
 import re
+import shutil
 import sys
+import unicodedata
 from pathlib import Path
 
 import torch
@@ -111,12 +114,196 @@ def compact_tools_schema(tools: list[dict]) -> list[dict]:
     return out
 
 
+_USE_COLOR = False
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+PALETTE = {
+    "violet": (167, 139, 250),
+    "purple": (139, 92, 246),
+    "cyan": (34, 211, 238),
+    "blue": (96, 165, 250),
+    "green": (52, 211, 153),
+    "amber": (251, 191, 36),
+    "red": (248, 113, 113),
+    "text": (229, 231, 235),
+    "white": (255, 255, 255),
+    "dim": (107, 114, 128),
+    "muted": (75, 85, 99),
+    "border": (55, 65, 81),
+}
+
+
+def _enable_windows_ansi() -> None:
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetStdHandle.argtypes = [ctypes.c_int]
+        kernel32.GetStdHandle.restype = ctypes.c_void_p
+        kernel32.GetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        kernel32.SetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        handle = kernel32.GetStdHandle(-11)
+        mode = ctypes.c_uint32()
+        if handle and kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def setup_console() -> None:
+    global _USE_COLOR
     for stream in (sys.stdout, sys.stderr, sys.stdin):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
+    _enable_windows_ansi()
+    _USE_COLOR = bool(sys.stdout.isatty()) and not os.environ.get("NO_COLOR")
+
+
+def c(text: str, color: str = "text", bold: bool = False) -> str:
+    if not _USE_COLOR or not text:
+        return text
+    r, g, b = PALETTE.get(color, PALETTE["text"])
+    prefix = "1;" if bold else ""
+    return f"\x1b[{prefix}38;2;{r};{g};{b}m{text}\x1b[0m"
+
+
+def disp_width(text: str) -> int:
+    plain = ANSI_RE.sub("", text)
+    return sum(
+        2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in plain
+    )
+
+
+def ui_width() -> int:
+    try:
+        cols = shutil.get_terminal_size((92, 24)).columns
+    except Exception:  # noqa: BLE001
+        cols = 92
+    return max(48, min(96, cols - 2))
+
+
+def _box_top(title: str, width: int) -> str:
+    title_plain = f" {title} "
+    fill = max(0, width - 3 - disp_width(title_plain))
+    return (
+        c("╭─", "border")
+        + c(title_plain, "violet", bold=True)
+        + c("─" * fill + "╮", "border")
+    )
+
+
+def _box_line(content: str, width: int) -> str:
+    inner = max(0, width - 4)
+    pad = max(0, inner - disp_width(content))
+    return c("│ ", "border") + content + " " * pad + c(" │", "border")
+
+
+def _box_bottom(width: int) -> str:
+    return c("╰" + "─" * max(0, width - 2) + "╯", "border")
+
+
+def print_header(
+    ckpt_path: Path,
+    kind: str,
+    cfg: TinyConfig,
+    tok_type: str,
+    device: torch.device,
+    n_params: int,
+    tools_enabled: bool,
+) -> None:
+    width = ui_width()
+    tool_names = "  ".join(c(t["name"], "cyan") for t in TOOLS)
+    if not tools_enabled:
+        tool_names = c("关闭", "amber")
+    lines = [
+        f"{c('模型', 'dim')}  {c(kind.upper(), 'violet', bold=True)}  "
+        f"{n_params / 1e6:.1f}M 参数  ·  {cfg.d_model}d / {cfg.n_layers}L  ·  "
+        f"{tok_type}:{cfg.vocab_size}  ·  ctx {cfg.seq_len}",
+        f"{c('权重', 'dim')}  {c(str(ckpt_path), 'text')}",
+        f"{c('设备', 'dim')}  {c(str(device), 'text')}",
+        f"{c('工具', 'dim')}  {tool_names}",
+        f"{c('提示', 'dim')}  {c('/help', 'cyan')} 查看命令  ·  "
+        f"{c('/clear', 'cyan')} 清空  ·  {c('/exit', 'cyan')} 退出",
+    ]
+    print()
+    print(_box_top("agent-lab", width))
+    for line in lines:
+        print(_box_line(line, width))
+    print(_box_bottom(width))
+    print()
+
+
+def print_assistant_prefix() -> None:
+    print(c("● ", "violet", bold=True) + c("AI", "violet", bold=True) + "  ", end="", flush=True)
+
+
+def print_tool_call(name: str, args: dict) -> None:
+    args_json = json.dumps(args, ensure_ascii=False, separators=(",", ":"))
+    print(
+        "  "
+        + c("⚡ ", "cyan", bold=True)
+        + c(name, "cyan", bold=True)
+        + "  "
+        + c(args_json, "dim")
+    )
+
+
+def print_tool_result(result: str) -> None:
+    color = "red" if result.startswith("错误") else "green"
+    lines = result.splitlines() or [""]
+    print("  " + c("↳ ", color) + c(lines[0][:300], color))
+    for line in lines[1:4]:
+        print("    " + c(line[:300], "dim"))
+    if len(lines) > 4:
+        print("    " + c(f"… 共 {len(lines)} 行", "dim"))
+
+
+def print_status(
+    history: list[dict],
+    system: str,
+    tokenizer,
+    cfg: TinyConfig,
+    args: argparse.Namespace,
+) -> None:
+    used = len(build_prompt(history, system, tokenizer))
+    limit = max(1, cfg.seq_len)
+    pct = int(round(100 * used / limit))
+    pct_color = "green" if pct < 70 else ("amber" if pct < 90 else "red")
+    print(
+        c("  ─ ", "muted")
+        + c(f"ctx {used}/{limit} ({pct}%)", pct_color)
+        + c(
+            f"  ·  temp {args.temp}  ·  top-k {args.top_k}  ·  max {args.max_new_tokens}",
+            "dim",
+        )
+    )
+
+
+def print_help(args: argparse.Namespace, cfg: TinyConfig, prompt_budget: int) -> None:
+    print(c("命令", "violet", bold=True))
+    rows = [
+        ("/help", "查看帮助"),
+        ("/clear", "清空对话历史"),
+        ("/system X", "修改系统提示词"),
+        ("/tools", "查看已注册工具"),
+        ("/exit", "退出（也可按 Ctrl+C）"),
+    ]
+    for cmd, desc in rows:
+        print("  " + c(cmd.ljust(11), "cyan") + c(desc, "dim"))
+    print()
+    print(c("参数", "violet", bold=True))
+    print(
+        "  "
+        + c(
+            f"temp={args.temp}  top_k={args.top_k}  "
+            f"max_new_tokens={args.max_new_tokens}  ctx={cfg.seq_len}  "
+            f"compact>{prompt_budget}",
+            "dim",
+        )
+    )
 
 
 def load_tokenizer(tokenizer_dir: Path):
@@ -185,20 +372,68 @@ def build_prompt(history: list[dict], system: str, tokenizer) -> list[int]:
     return [BOS_ID] + tokenizer.encode(text)
 
 
-def compact_history(history: list[dict], system: str, tokenizer, budget: int) -> int:
-    """历史超过 token 预算时，从最早的一轮开始丢弃。返回丢弃的消息条数。"""
-    dropped = 0
-    while len(history) > 1:
-        ids = build_prompt(history, system, tokenizer)
-        if len(ids) <= budget:
+def _shrink_current_turn(
+    history: list[dict], system: str, tokenizer, budget: int, keep_from: int
+) -> int:
+    """只剩当前轮时，压缩过长的工具结果/回答，尽量保留当前问题。"""
+    trimmed = 0
+    for m in history[keep_from:]:
+        if m.get("role") == "tool" and len(m.get("content", "")) > 120:
+            m["content"] = m["content"][:119] + "…"
+            trimmed += 1
+    while len(build_prompt(history, system, tokenizer)) > budget:
+        candidates = [
+            m
+            for m in history[keep_from:]
+            if m.get("role") != "user" and len(m.get("content", "")) > 24
+        ]
+        if not candidates:
+            candidates = [
+                m
+                for m in history[keep_from:]
+                if m.get("role") == "user" and len(m.get("content", "")) > 24
+            ]
+        if not candidates:
             break
-        history.pop(0)
-        dropped += 1
-        while history and history[0]["role"] != "user":
+        msg = max(candidates, key=lambda m: len(m.get("content", "")))
+        content = str(msg.get("content", ""))
+        target = max(16, len(content) // 2)
+        if target >= len(content):
+            break
+        msg["content"] = content[:target - 1] + "…"
+        trimmed += 1
+    return trimmed
+
+
+def compact_history(history: list[dict], system: str, tokenizer, budget: int) -> int:
+    """历史超过 token 预算时，从最早的旧轮开始丢弃，保留当前轮。"""
+    dropped = 0
+    trimmed = 0
+    while len(build_prompt(history, system, tokenizer)) > budget:
+        last_user = max(
+            (i for i, m in enumerate(history) if m.get("role") == "user"), default=0
+        )
+        if last_user > 0:
             history.pop(0)
             dropped += 1
-    if dropped:
-        print(f"[compact] 上下文超过 {budget} token，已丢弃最早的 {dropped} 条消息")
+            while history and history[0].get("role") != "user":
+                history.pop(0)
+                dropped += 1
+            continue
+        trimmed = _shrink_current_turn(history, system, tokenizer, budget, last_user)
+        break
+    if dropped or trimmed:
+        parts = []
+        if dropped:
+            parts.append(f"丢弃 {dropped} 条旧消息")
+        if trimmed:
+            parts.append(f"截断 {trimmed} 处内容")
+        print(
+            "  "
+            + c("↻ ", "amber", bold=True)
+            + c("上下文压缩", "amber")
+            + c(f"  {budget} token 上限，已" + "、".join(parts), "dim")
+        )
     return dropped
 
 
@@ -219,25 +454,69 @@ def stream_reply(
     ids = list(prompt_ids)
     amp_enabled = device.type == "cuda"
     stop_markers = (IM_END, IM_START)
-    full_text = ""
-    printed_len = 0
+    tool_open = "<tool_call>"
+    tool_close = "</tool_call>"
+    pending = ""
+    full_raw = ""
+    in_tool = False
     stopped = False
 
+    def _prefix_suffix_len(text: str, marker: str) -> int:
+        for k in range(min(len(marker) - 1, len(text)), 0, -1):
+            if text.endswith(marker[:k]):
+                return k
+        return 0
+
     def emit(piece: str) -> None:
-        nonlocal full_text, printed_len, stopped
-        if not piece or stopped:
+        nonlocal pending, full_raw, in_tool, stopped
+        if stopped or not piece:
             return
-        full_text += piece
-        cut = len(full_text)
-        for marker in stop_markers:
-            idx = full_text.find(marker)
+        full_raw += piece
+        pending += piece
+        while pending and not stopped:
+            if in_tool:
+                idx = pending.find(tool_close)
+                if idx != -1:
+                    pending = pending[idx + len(tool_close):]
+                    in_tool = False
+                    continue
+                hold = _prefix_suffix_len(pending, tool_close)
+                pending = pending[-hold:] if hold else ""
+                return
+            candidates: list[tuple[int, str]] = []
+            for marker in stop_markers:
+                idx = pending.find(marker)
+                if idx != -1:
+                    candidates.append((idx, "stop"))
+            idx = pending.find(tool_open)
             if idx != -1:
-                cut = min(cut, idx)
-        if cut > printed_len:
-            print(full_text[printed_len:cut], end="", flush=True)
-            printed_len = cut
-        if cut < len(full_text):
-            stopped = True
+                candidates.append((idx, "tool"))
+            if candidates:
+                cut, kind = min(candidates, key=lambda x: x[0])
+                if cut > 0:
+                    chunk = pending[:cut]
+                    print(chunk, end="", flush=True)
+                if kind == "stop":
+                    for marker in stop_markers:
+                        at = full_raw.find(marker)
+                        if at != -1:
+                            full_raw = full_raw[:at]
+                    pending = ""
+                    stopped = True
+                    return
+                pending = pending[cut + len(tool_open):]
+                in_tool = True
+                continue
+            hold = max(
+                (_prefix_suffix_len(pending, m) for m in (*stop_markers, tool_open)),
+                default=0,
+            )
+            safe_len = len(pending) - hold
+            if safe_len > 0:
+                chunk = pending[:safe_len]
+                print(chunk, end="", flush=True)
+                pending = pending[safe_len:]
+            return
 
     for _ in range(max_new_tokens):
         if stopped:
@@ -275,8 +554,10 @@ def stream_reply(
         emit(decoder.decode(get_bytes(next_id)))
 
     emit(decoder.decode(b"", final=True))
+    if pending and not stopped and not in_tool:
+        print(pending, end="", flush=True)
     print()
-    return full_text[:printed_len].strip()
+    return full_raw.strip()
 
 
 def parse_tool_calls(text: str) -> list[tuple[str, dict]]:
@@ -395,7 +676,6 @@ def main() -> None:
         )
 
     kind = "moe" if cfg.use_moe else "dense"
-    print(f"已加载 {ckpt_path}（{kind}，{cfg.d_model} 维 / {cfg.n_layers} 层，词表 {tok_type}:{cfg.vocab_size}）")
 
     tools_json = json.dumps(compact_tools_schema(TOOLS), ensure_ascii=False, separators=(",", ":"))
     base_system = args.system
@@ -406,8 +686,19 @@ def main() -> None:
             + "然后根据工具结果回答。可用工具（JSON）："
             + tools_json
         )
-    print(f"工具调用: {'关闭' if args.no_tools else '开启（' + '、'.join(t['name'] for t in TOOLS) + '）'}")
-    print("输入 /help 查看命令，/exit 退出。\n")
+
+    interactive = args.once is None
+    if interactive:
+        n_params = sum(p.numel() for p in model.parameters())
+        print_header(
+            ckpt_path,
+            kind,
+            cfg,
+            tok_type,
+            device,
+            n_params,
+            tools_enabled=not args.no_tools,
+        )
 
     system = base_system
     history: list[dict] = []
@@ -419,7 +710,7 @@ def main() -> None:
         for round_idx in range(args.max_tool_rounds + 1):
             compact_history(history, system, tokenizer, prompt_budget)
             prompt_ids = build_prompt(history, system, tokenizer)
-            print("AI> ", end="", flush=True)
+            print_assistant_prefix()
             reply = stream_reply(
                 model,
                 prompt_ids,
@@ -436,49 +727,57 @@ def main() -> None:
                 break
             history.append({"role": "assistant", "content": reply})
             for name, tool_args in calls:
+                print_tool_call(name, tool_args)
                 result = execute_tool(name, tool_args)
-                short = result if len(result) <= 200 else result[:200] + "..."
-                print(f"[工具] {name} {json.dumps(tool_args, ensure_ascii=False)} -> {short}")
+                print_tool_result(result)
                 history.append({"role": "tool", "name": name, "content": result[:1500]})
+        if interactive:
+            print_status(history, system, tokenizer, cfg, args)
         return reply
 
     if args.once is not None:
         ask(args.once)
         return
 
+    width = ui_width()
     while True:
+        print(
+            c("╭─ ", "border")
+            + c("你", "violet", bold=True)
+            + c(" " + "─" * max(0, width - 7) + "╮", "border")
+        )
         try:
-            user = input("你> ").strip()
+            user = input(c("│ ", "border") + c("› ", "violet", bold=True)).strip()
         except (EOFError, KeyboardInterrupt):
             print()
+            print(c("╰" + "─" * max(0, width - 2) + "╯", "border"))
             break
+        print(c("╰" + "─" * max(0, width - 2) + "╯", "border"))
         if not user:
             continue
         if user in ("/exit", "/quit", "exit", "quit"):
+            print("  " + c("◇ ", "violet") + c("已退出 agent-lab", "dim"))
             break
         if user == "/help":
-            print(
-                "命令：\n"
-                "  /clear       清空对话历史\n"
-                "  /system 文本 修改系统提示词\n"
-                "  /tools       查看已注册工具\n"
-                "  /exit        退出\n"
-                f"当前参数：temp={args.temp} top_k={args.top_k} max_new_tokens={args.max_new_tokens} "
-                f"上下文上限={cfg.seq_len} token（超过 {prompt_budget} 自动 compact）"
-            )
+            print_help(args, cfg, prompt_budget)
             continue
         if user == "/clear":
             history.clear()
-            print("[已清空对话历史]")
+            print("  " + c("✓ ", "green") + c("已清空对话历史", "dim"))
             continue
         if user == "/tools":
+            print(c("可用工具", "violet", bold=True))
             for t in TOOLS:
-                print(f"- {t['name']}: {t['description']}")
+                print(
+                    "  "
+                    + c(t["name"].ljust(12), "cyan", bold=True)
+                    + c(t["description"], "dim")
+                )
             continue
         if user.startswith("/system"):
             extra = user[len("/system"):].strip()
             system = base_system if not extra else (extra + base_system[len(args.system):])
-            print("[系统提示词已更新]")
+            print("  " + c("✓ ", "green") + c("系统提示词已更新", "dim"))
             continue
         ask(user)
 
