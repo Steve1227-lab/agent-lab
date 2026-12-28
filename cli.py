@@ -296,9 +296,10 @@ def print_help(args: argparse.Namespace, cfg: TinyConfig, prompt_budget: int) ->
     print(c("命令", "violet", bold=True))
     rows = [
         ("/help", "查看帮助"),
-        ("/clear", "清空对话历史"),
+        ("/clear", "清空对话历史与摘要"),
         ("/system X", "修改系统提示词"),
         ("/tools", "查看已注册工具"),
+        ("/summary", "查看当前对话摘要"),
         ("/exit", "退出（也可按 Ctrl+C）"),
     ]
     for cmd, desc in rows:
@@ -382,6 +383,79 @@ def build_prompt(history: list[dict], system: str, tokenizer) -> list[int]:
     return [BOS_ID] + tokenizer.encode(text)
 
 
+def _effective_system(system: str, summary: str) -> str:
+    if not summary:
+        return system
+    return system + "\n\n之前对话摘要：\n" + summary
+
+
+def _trim_summary(summary: str, tokenizer, max_tokens: int = 72) -> str:
+    summary = re.sub(r"\s+", " ", str(summary or "")).strip()
+    if not summary:
+        return ""
+    ids = tokenizer.encode(summary)
+    if len(ids) <= max_tokens:
+        return summary
+    return tokenizer.decode(ids[:max_tokens]).rstrip() + "…"
+
+
+@torch.no_grad()
+def summarize_history(
+    model: TinyLM,
+    tokenizer,
+    device: torch.device,
+    messages: list[dict],
+    prev_summary: str = "",
+    max_new_tokens: int = 64,
+) -> str:
+    """让模型把即将被压缩的旧消息总结成一段可继续使用的摘要。"""
+    lines: list[str] = []
+    for m in messages:
+        role = m.get("role", "")
+        if role == "user":
+            tag = "用户"
+        elif role == "assistant":
+            tag = "助手"
+        elif role == "tool":
+            tag = f"工具[{m.get('name') or ''}]"
+        else:
+            tag = role
+        content = str(m.get("content", ""))
+        content = content.replace(IM_START, "").replace(IM_END, "")
+        if len(content) > 600:
+            content = content[:599] + "…"
+        lines.append(f"{tag}: {content}")
+    convo = "\n".join(lines)
+    prev = _trim_summary(prev_summary, tokenizer, 96)
+    header = "请用简洁中文总结以下对话，保留用户目标、关键数字、工具结果和未完成事项。\n"
+    if prev:
+        header += f"已有摘要：{prev}\n"
+    footer = "\n摘要："
+    seq_limit = int(getattr(model.config, "seq_len", 512))
+    max_prompt = max(96, seq_limit - max_new_tokens - 8)
+    fixed_ids = tokenizer.encode(header + footer)
+    allow = max(24, max_prompt - len(fixed_ids))
+    convo_ids = tokenizer.encode(convo)
+    if len(convo_ids) > allow:
+        convo = tokenizer.decode(convo_ids[-allow:])
+    ids = [BOS_ID] + tokenizer.encode(header + convo + footer)
+    if len(ids) > max_prompt:
+        ids = [BOS_ID] + ids[-(max_prompt - 1):]
+    x = torch.tensor([ids], dtype=torch.long, device=device)
+    try:
+        out = model.generate(x, max_new_tokens=max_new_tokens, eos_id=EOS_ID)
+        new_ids = out[0, len(ids):].tolist() if out.shape[1] > len(ids) else []
+        summary = tokenizer.decode(new_ids)
+    except Exception:  # noqa: BLE001
+        summary = ""
+    for marker in (IM_END, IM_START, "<tool_call>", "</tool_call>"):
+        summary = summary.split(marker)[0]
+    summary = re.sub(r"\s+", " ", summary).strip()
+    if not summary:
+        summary = prev_summary or convo[-200:].strip()
+    return _trim_summary(summary, tokenizer, 72)
+
+
 def _shrink_current_turn(
     history: list[dict], system: str, tokenizer, budget: int, keep_from: int
 ) -> int:
@@ -415,27 +489,53 @@ def _shrink_current_turn(
     return trimmed
 
 
-def compact_history(history: list[dict], system: str, tokenizer, budget: int) -> int:
-    """历史超过 token 预算时，从最早的旧轮开始丢弃，保留当前轮。"""
+def compact_history(
+    history: list[dict],
+    system: str,
+    summary: str,
+    tokenizer,
+    budget: int,
+    summarize_fn=None,
+) -> tuple[int, str]:
+    """历史超过预算时，把最早的旧轮交给模型总结成摘要，再保留当前轮继续。"""
     dropped = 0
     trimmed = 0
-    while len(build_prompt(history, system, tokenizer)) > budget:
+    summarized = False
+    while len(build_prompt(history, _effective_system(system, summary), tokenizer)) > budget:
         last_user = max(
             (i for i, m in enumerate(history) if m.get("role") == "user"), default=0
         )
         if last_user > 0:
-            history.pop(0)
+            removed: list[dict] = []
+            removed.append(history.pop(0))
             dropped += 1
             while history and history[0].get("role") != "user":
-                history.pop(0)
+                removed.append(history.pop(0))
                 dropped += 1
+            while len(build_prompt(history, _effective_system(system, summary), tokenizer)) > budget:
+                lu = max(
+                    (i for i, m in enumerate(history) if m.get("role") == "user"),
+                    default=0,
+                )
+                if lu == 0:
+                    break
+                removed.append(history.pop(0))
+                dropped += 1
+                while history and history[0].get("role") != "user":
+                    removed.append(history.pop(0))
+                    dropped += 1
+            if summarize_fn is not None:
+                summary = summarize_fn(removed, summary) or summary
+                summarized = True
             continue
-        trimmed = _shrink_current_turn(history, system, tokenizer, budget, last_user)
+        trimmed = _shrink_current_turn(
+            history, _effective_system(system, summary), tokenizer, budget, last_user
+        )
         break
     if dropped or trimmed:
         parts = []
         if dropped:
-            parts.append(f"丢弃 {dropped} 条旧消息")
+            parts.append(f"总结 {dropped} 条旧消息" if summarized else f"丢弃 {dropped} 条旧消息")
         if trimmed:
             parts.append(f"截断 {trimmed} 处内容")
         print(
@@ -444,7 +544,7 @@ def compact_history(history: list[dict], system: str, tokenizer, budget: int) ->
             + c("上下文压缩", "amber")
             + c(f"  {budget} token 上限，已" + "、".join(parts), "dim")
         )
-    return dropped
+    return dropped, summary
 
 
 @torch.no_grad()
@@ -715,14 +815,27 @@ def main() -> None:
 
     system = base_system
     history: list[dict] = []
+    summary = ""
     prompt_budget = max(64, cfg.seq_len - 64)
 
+    def summarize_fn(messages: list[dict], prev_summary: str) -> str:
+        return summarize_history(model, tokenizer, device, messages, prev_summary)
+
     def ask(text: str) -> str:
+        nonlocal summary
         history.append({"role": "user", "content": text})
         reply = ""
         for round_idx in range(args.max_tool_rounds + 1):
-            compact_history(history, system, tokenizer, prompt_budget)
-            prompt_ids = build_prompt(history, system, tokenizer)
+            _, summary = compact_history(
+                history,
+                system,
+                summary,
+                tokenizer,
+                prompt_budget,
+                summarize_fn=summarize_fn,
+            )
+            eff_system = _effective_system(system, summary)
+            prompt_ids = build_prompt(history, eff_system, tokenizer)
             print_assistant_prefix()
             reply = stream_reply(
                 model,
@@ -744,8 +857,22 @@ def main() -> None:
                 result = execute_tool(name, tool_args)
                 print_tool_result(result)
                 history.append({"role": "tool", "name": name, "content": result[:1500]})
+        _, summary = compact_history(
+            history,
+            system,
+            summary,
+            tokenizer,
+            prompt_budget,
+            summarize_fn=summarize_fn,
+        )
         if interactive:
-            print_status(history, system, tokenizer, cfg, args)
+            print_status(
+                history,
+                _effective_system(system, summary),
+                tokenizer,
+                cfg,
+                args,
+            )
         return reply
 
     if args.once is not None:
@@ -776,7 +903,15 @@ def main() -> None:
             continue
         if user == "/clear":
             history.clear()
-            print("  " + c("✓ ", "green") + c("已清空对话历史", "dim"))
+            summary = ""
+            print("  " + c("✓ ", "green") + c("已清空对话历史与摘要", "dim"))
+            continue
+        if user == "/summary":
+            print(c("当前对话摘要", "violet", bold=True))
+            if summary:
+                print("  " + c(summary, "text"))
+            else:
+                print("  " + c("（暂无摘要）", "dim"))
             continue
         if user == "/tools":
             print(c("可用工具", "violet", bold=True))
