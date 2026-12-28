@@ -6,10 +6,9 @@
 配额策略（2026-12-29 3 小时预训练预算版）：
 - 预训练语料总配额约 600M token（约 18000 步 @ 8x8x512），按 12000 步约 1 epoch
   的历史速度估算，对应约 3 小时；避免预训练配额膨胀到 10B 导致训练时间失控。
-- SFT 数据池控制在约 1.4B token（general 约 885M + tools 约 522M），
-  避免磁盘膨胀到几十 GB；SFT 时长由 --steps 控制，与数据池大小解耦。
-- 清洗完成后 data/raw 与 data/interim 可删除，只保留 processed 与 packed，
-  可释放大量重复数据占用的磁盘空间。
+- SFT 数据池控制在约 1B token（general 约 650M + tools 约 342M），
+  保证 processed + packed 保留数据总量 <= 8GB；SFT 时长由 --steps 控制。
+- 清洗完成后用 scripts/cleanup_data.py 删除 raw/interim/cache 等重复中间层。
 - est_tokens 与 quota_tokens 基本对齐；命中配额即停，数据源不足则提前结束。
 - 多分片数据源（SkyPile / AgentTrove / fineweb-edu / cosmopedia / UltraData）
   通过分片生成函数登记多个文件，fetch_stream.py 会依次流式读取并在达到配额时停止。
@@ -225,8 +224,8 @@ def build_catalog() -> dict:
                     "brainstorming", "data-analysis", "document-qa", "role-playing",
                 ]
             ],
-            "est_tokens": 120000000,
-            "quota_tokens": 120000000,
+            "est_tokens": 80000000,
+            "quota_tokens": 80000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
@@ -247,8 +246,8 @@ def build_catalog() -> dict:
             "format": "jsonl",
             "adapter": "instruction_jsonl",
             "files": [hf_file("m-A-P/COIG-CQIA", "COIG-CQIA-full.jsonl")],
-            "est_tokens": 100000000,
-            "quota_tokens": 100000000,
+            "est_tokens": 80000000,
+            "quota_tokens": 80000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
@@ -270,8 +269,8 @@ def build_catalog() -> dict:
                 hf_file("shareAI/ShareGPT-Chinese-English-90k", "sharegpt_jsonl/common_zh_70k.jsonl"),
                 hf_file("shareAI/ShareGPT-Chinese-English-90k", "sharegpt_jsonl/computer_zh_26k.jsonl"),
             ],
-            "est_tokens": 150000000,
-            "quota_tokens": 150000000,
+            "est_tokens": 100000000,
+            "quota_tokens": 100000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
@@ -292,8 +291,8 @@ def build_catalog() -> dict:
                 hf_file("silver/lccc", "lccc_base_train.jsonl.gz",
                         "data/raw/files/lccc/lccc_base_train.jsonl.gz"),
             ],
-            "est_tokens": 100000000,
-            "quota_tokens": 100000000,
+            "est_tokens": 80000000,
+            "quota_tokens": 80000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
@@ -326,8 +325,8 @@ def build_catalog() -> dict:
                         "data/train-00004-of-00005-c374cc9fbda9fda7.parquet",
                         "data/raw/files/zhihu_kol/train-00004.parquet"),
             ],
-            "est_tokens": 150000000,
-            "quota_tokens": 150000000,
+            "est_tokens": 100000000,
+            "quota_tokens": 100000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
@@ -347,8 +346,8 @@ def build_catalog() -> dict:
                 hf_file("fnlp/moss-003-sft-data", "moss-003-sft-no-tools.jsonl.zip",
                         "data/raw/files/moss_003/moss-003-sft-no-tools.jsonl.zip"),
             ],
-            "est_tokens": 150000000,
-            "quota_tokens": 150000000,
+            "est_tokens": 100000000,
+            "quota_tokens": 100000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
@@ -374,8 +373,8 @@ def build_catalog() -> dict:
                 hf_file("TigerResearch/sft_zh", "tigerbot-superclue-c3-zh-5k.json"),
                 hf_file("TigerResearch/sft_zh", "tigerbot-riddle-qa-1k.json"),
             ],
-            "est_tokens": 50000000,
-            "quota_tokens": 50000000,
+            "est_tokens": 40000000,
+            "quota_tokens": 40000000,
             "quota_samples": None,
             "priority": 2,
             "enabled": True,
@@ -472,8 +471,8 @@ def build_catalog() -> dict:
             "format": "jsonl",
             "adapter": "instruction_jsonl",
             "files": [hf_file("BAAI/COIG", "leetcode_instructions.jsonl")],
-            "est_tokens": 15000000,
-            "quota_tokens": 15000000,
+            "est_tokens": 20000000,
+            "quota_tokens": 20000000,
             "quota_samples": None,
             "priority": 3,
             "enabled": True,
@@ -557,8 +556,8 @@ def build_catalog() -> dict:
                 "open-thoughts/AgentTrove", "data/train-{i}", "-of-00038.parquet", 38, start=1, width=5,
                 cache_dir="data/raw/files/agenttrove",
             ),
-            "est_tokens": 300000000,
-            "quota_tokens": 300000000,
+            "est_tokens": 200000000,
+            "quota_tokens": 200000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,
@@ -581,8 +580,8 @@ def build_catalog() -> dict:
                 + [hf_file("openbmb/UltraData-SFT-Agent-2609",
                            f"data/Code_Agent/Code_Agent_part-{i}-of-7.jsonl") for i in range(1, 8)]
             ),
-            "est_tokens": 200000000,
-            "quota_tokens": 200000000,
+            "est_tokens": 120000000,
+            "quota_tokens": 120000000,
             "quota_samples": None,
             "priority": 1,
             "enabled": True,

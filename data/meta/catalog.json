@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-28T18:06:04.240226+00:00",
+  "updated_at": "2026-12-28T18:19:38.071036+00:00",
   "project": "agent-lab",
   "description": "全源数据登记表：记录名称、平台、许可、字段、预计 token、配额、优先级与启用状态。",
   "sources": [
@@ -488,8 +488,8 @@
           "cache": "data/raw/files/smoltalk_chinese/role-playing.parquet"
         }
       ],
-      "est_tokens": 120000000,
-      "quota_tokens": 120000000,
+      "est_tokens": 80000000,
+      "quota_tokens": 80000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
@@ -519,8 +519,8 @@
           "url": "https://hf-mirror.com/datasets/m-A-P/COIG-CQIA/resolve/main/COIG-CQIA-full.jsonl"
         }
       ],
-      "est_tokens": 100000000,
-      "quota_tokens": 100000000,
+      "est_tokens": 80000000,
+      "quota_tokens": 80000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
@@ -550,8 +550,8 @@
           "url": "https://hf-mirror.com/datasets/shareAI/ShareGPT-Chinese-English-90k/resolve/main/sharegpt_jsonl/computer_zh_26k.jsonl"
         }
       ],
-      "est_tokens": 150000000,
-      "quota_tokens": 150000000,
+      "est_tokens": 100000000,
+      "quota_tokens": 100000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
@@ -576,8 +576,8 @@
           "cache": "data/raw/files/lccc/lccc_base_train.jsonl.gz"
         }
       ],
-      "est_tokens": 100000000,
-      "quota_tokens": 100000000,
+      "est_tokens": 80000000,
+      "quota_tokens": 80000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
@@ -625,8 +625,8 @@
           "cache": "data/raw/files/zhihu_kol/train-00004.parquet"
         }
       ],
-      "est_tokens": 150000000,
-      "quota_tokens": 150000000,
+      "est_tokens": 100000000,
+      "quota_tokens": 100000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
@@ -654,8 +654,8 @@
           "cache": "data/raw/files/moss_003/moss-003-sft-no-tools.jsonl.zip"
         }
       ],
-      "est_tokens": 150000000,
-      "quota_tokens": 150000000,
+      "est_tokens": 100000000,
+      "quota_tokens": 100000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
@@ -701,8 +701,8 @@
           "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-riddle-qa-1k.json"
         }
       ],
-      "est_tokens": 50000000,
-      "quota_tokens": 50000000,
+      "est_tokens": 40000000,
+      "quota_tokens": 40000000,
       "quota_samples": null,
       "priority": 2,
       "enabled": true,
@@ -844,8 +844,8 @@
           "url": "https://hf-mirror.com/datasets/BAAI/COIG/resolve/main/leetcode_instructions.jsonl"
         }
       ],
-      "est_tokens": 15000000,
-      "quota_tokens": 15000000,
+      "est_tokens": 20000000,
+      "quota_tokens": 20000000,
       "quota_samples": null,
       "priority": 3,
       "enabled": true,
@@ -1284,8 +1284,8 @@
           "cache": "data/raw/files/agenttrove/train-00038-of-00038.parquet"
         }
       ],
-      "est_tokens": 300000000,
-      "quota_tokens": 300000000,
+      "est_tokens": 200000000,
+      "quota_tokens": 200000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
@@ -1373,8 +1373,8 @@
           "url": "https://hf-mirror.com/datasets/openbmb/UltraData-SFT-Agent-2609/resolve/main/data/Code_Agent/Code_Agent_part-7-of-7.jsonl"
         }
       ],
-      "est_tokens": 200000000,
-      "quota_tokens": 200000000,
+      "est_tokens": 120000000,
+      "quota_tokens": 120000000,
       "quota_samples": null,
       "priority": 1,
       "enabled": true,
