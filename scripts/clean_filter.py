@@ -1,8 +1,9 @@
 """清洗、去重、安全与质量过滤。
 
 读取 data/interim 与 data/raw 下的统一 JSONL，执行：
+- 格式归一化（instruction/input/output、ShareGPT、dialog 等直接转 messages）
 - JSON 与 schema 校验（截断、空消息、角色错序丢弃）
-- 长度过滤、重复字符过滤
+- 长度过滤、重复字符/重复行过滤、AI 模板套话过滤
 - 安全过滤（隐私号码、成人、违法、有害关键词）
 - 精确 sha256 去重 + SimHash 近似去重
 - 工具参数合法性检查（绝对路径、越界路径、非法表达式）
@@ -52,9 +53,22 @@ TOOL_SOURCES = {
     "agenttrove", "ultradata_sft_agent", "apigen_mt_5k",
     "tool_use_dpo_100k", "whiteswan_agentic_a1",
 }
-GENERAL_CHAT_SOURCES = {"smoltalk_chinese"}
+GENERAL_CHAT_SOURCES = {
+    "smoltalk_chinese",
+    # 真实生活 / 社区 / 多轮对话源：强制归入通用 SFT，避免被误判为工具数据
+    "coig_cqia", "sharegpt_zh", "lccc", "zhihu_kol", "moss_003_general",
+    "tiger_sft_zh", "olcc", "oasst1_zh", "dolly_15k", "alpaca_zh", "coig_leetcode",
+}
 
 _CJK_RE = re.compile(r"[\u3400-\u9fff]")
+_CJK_GAP_RE = re.compile(
+    r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff，。！？、；：）】》])"
+    r"|(?<=[，。！？、；：（【《])\s+(?=[\u3400-\u9fff])"
+)
+BOILERPLATE_RE = re.compile(
+    r"(作为(一个|一名)?(AI|人工智能)(语言)?模型|as an ai language model)",
+    re.IGNORECASE,
+)
 
 
 def now_iso() -> str:
@@ -170,10 +184,126 @@ class NearDeduper:
                 bucket.append(sig)
 
 
+def _role_norm(role) -> str | None:
+    if not isinstance(role, str):
+        return None
+    r = role.strip().lower()
+    if r in ("system",):
+        return "system"
+    if r in ("user", "human", "prompter"):
+        return "user"
+    if r in ("assistant", "model", "gpt", "ai"):
+        return "assistant"
+    if r in ("tool", "function", "observation"):
+        return "tool"
+    return None
+
+
+def despace_cjk(text: str) -> str:
+    """去掉中文词之间的空格（LCCC 等分词后数据常见）。"""
+    if not isinstance(text, str):
+        return ""
+    prev = None
+    cur = text
+    while cur != prev:
+        prev = cur
+        cur = _CJK_GAP_RE.sub("", cur)
+    return cur.strip()
+
+
+def _msgs_from_sharegpt(items: list) -> list[dict]:
+    msgs: list[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if "human" in item or "assistant" in item:
+            human = item.get("human")
+            assistant = item.get("assistant")
+            if isinstance(human, str) and human.strip():
+                msgs.append({"role": "user", "content": human.strip()})
+            if isinstance(assistant, str) and assistant.strip():
+                msgs.append({"role": "assistant", "content": assistant.strip()})
+            continue
+        role = _role_norm(item.get("from") or item.get("role"))
+        val = item.get("value") if "value" in item else item.get("content")
+        if role is None or val is None:
+            continue
+        content = str(val).strip()
+        if content:
+            msgs.append({"role": role, "content": content})
+    return msgs
+
+
+def normalize_record(rec: dict) -> dict:
+    """把 instruction / ShareGPT / dialog 等原始格式统一成 messages。"""
+    if not isinstance(rec, dict):
+        return rec
+    if "text" in rec or "messages" in rec:
+        return rec
+
+    msgs: list[dict] | None = None
+    if any(k in rec for k in ("instruction", "question", "prompt")) and any(
+        k in rec for k in ("output", "response", "answer", "target")
+    ):
+        instr = rec.get("instruction") or rec.get("question") or rec.get("prompt") or ""
+        extra = rec.get("input") or rec.get("context") or ""
+        out = rec.get("output") or rec.get("response") or rec.get("answer") or rec.get("target") or ""
+        if isinstance(instr, str) and isinstance(out, str):
+            user = instr.strip()
+            if isinstance(extra, str) and extra.strip():
+                user = (user + "\n" + extra.strip()).strip()
+            if user and out.strip():
+                msgs = [
+                    {"role": "user", "content": user},
+                    {"role": "assistant", "content": out.strip()},
+                ]
+                meta = rec.get("meta") if isinstance(rec.get("meta"), dict) else {}
+                for k in ("category", "answer_from", "human_verified"):
+                    if rec.get(k) is not None:
+                        meta.setdefault(k, rec[k])
+                rec["meta"] = meta
+
+    if msgs is None and isinstance(rec.get("conversation"), list):
+        msgs = _msgs_from_sharegpt(rec["conversation"])
+    if msgs is None and isinstance(rec.get("conversations"), list):
+        msgs = _msgs_from_sharegpt(rec["conversations"])
+    if msgs is None and isinstance(rec.get("dialog"), list):
+        msgs = []
+        for i, utt in enumerate(rec["dialog"]):
+            if not isinstance(utt, str):
+                continue
+            content = despace_cjk(utt)
+            if not content:
+                continue
+            role = "user" if i % 2 == 0 else "assistant"
+            if msgs and msgs[-1]["role"] == role:
+                msgs[-1]["content"] += "\n" + content
+            else:
+                msgs.append({"role": role, "content": content})
+
+    if msgs:
+        rec["messages"] = msgs
+        # 原始格式字段已转换为 messages，移除以免输出冗余
+        for k in ("instruction", "input", "output", "response", "answer", "target",
+                  "question", "prompt", "context", "conversation", "conversations", "dialog"):
+            rec.pop(k, None)
+    return rec
+
+
+def has_repeated_lines(text: str, max_repeat: int = 3) -> bool:
+    """检测大量重复行（模板/复读垃圾数据的常见特征）。"""
+    lines = [ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 12]
+    if len(lines) < max_repeat + 1:
+        return False
+    counts = Counter(lines)
+    return any(c > max_repeat for c in counts.values())
+
+
 def validate_and_route(rec: dict, source: str):
     """返回 (kind, reason)。kind 为 pretrain/general/tools/None。"""
     if not isinstance(rec, dict):
         return None, "invalid_schema"
+    rec = normalize_record(rec)
 
     if "text" in rec:
         text = rec.get("text")
@@ -186,6 +316,10 @@ def validate_and_route(rec: dict, source: str):
             return None, "too_long"
         if is_repetitive(text):
             return None, "repetitive"
+        if has_repeated_lines(text):
+            return None, "repetitive_lines"
+        if BOILERPLATE_RE.search(text):
+            return None, "boilerplate"
         if has_safety_issue(text):
             return None, "safety"
         rec["text"] = text
@@ -235,6 +369,10 @@ def validate_and_route(rec: dict, source: str):
     full_text = "\n".join(m["content"] for m in clean_msgs)
     if is_repetitive(full_text):
         return None, "repetitive"
+    if has_repeated_lines(full_text):
+        return None, "repetitive_lines"
+    if BOILERPLATE_RE.search(full_text):
+        return None, "boilerplate"
     if has_safety_issue(full_text):
         return None, "safety"
 

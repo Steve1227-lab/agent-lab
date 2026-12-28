@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-27T12:07:02.540680+00:00",
+  "updated_at": "2026-12-28T15:53:30.672187+00:00",
   "project": "agent-lab",
   "description": "全源数据登记表：记录名称、平台、许可、字段、预计 token、配额、优先级与启用状态。",
   "sources": [
@@ -494,6 +494,362 @@
       "priority": 2,
       "enabled": true,
       "notes": "OpenCSG Smoltalk-Chinese 全子集，作为通用对话 SFT 数据；配额调高以保持通用对话占比 60%–70%。"
+    },
+    {
+      "name": "coig_cqia",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "m-A-P/COIG-CQIA",
+      "license": "以仓库说明为准",
+      "fields": [
+        "instruction",
+        "input",
+        "output",
+        "task_type",
+        "domain",
+        "answer_from",
+        "human_verified"
+      ],
+      "format": "jsonl",
+      "adapter": "instruction_jsonl",
+      "files": [
+        {
+          "path": "COIG-CQIA-full.jsonl",
+          "url": "https://hf-mirror.com/datasets/m-A-P/COIG-CQIA/resolve/main/COIG-CQIA-full.jsonl"
+        }
+      ],
+      "est_tokens": 150000000,
+      "quota_tokens": 150000000,
+      "quota_samples": null,
+      "priority": 1,
+      "enabled": true,
+      "notes": "COIG-CQIA 全量：知乎/豆瓣/小红书/WikiHow/SegmentFault/考试/金融等真实社区与人工校验问答，生活场景丰富，非模板数据。"
+    },
+    {
+      "name": "sharegpt_zh",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "shareAI/ShareGPT-Chinese-English-90k",
+      "license": "以仓库说明为准",
+      "fields": [
+        "conversation_id",
+        "category",
+        "conversation"
+      ],
+      "format": "jsonl",
+      "adapter": "sharegpt_jsonl",
+      "files": [
+        {
+          "path": "sharegpt_jsonl/common_zh_70k.jsonl",
+          "url": "https://hf-mirror.com/datasets/shareAI/ShareGPT-Chinese-English-90k/resolve/main/sharegpt_jsonl/common_zh_70k.jsonl"
+        },
+        {
+          "path": "sharegpt_jsonl/computer_zh_26k.jsonl",
+          "url": "https://hf-mirror.com/datasets/shareAI/ShareGPT-Chinese-English-90k/resolve/main/sharegpt_jsonl/computer_zh_26k.jsonl"
+        }
+      ],
+      "est_tokens": 300000000,
+      "quota_tokens": 300000000,
+      "quota_samples": null,
+      "priority": 1,
+      "enabled": true,
+      "notes": "ShareGPT 中文真实用户多轮对话（common_zh_70k + computer_zh_26k），覆盖生活闲聊、学习、工作、编程等场景，非模板。"
+    },
+    {
+      "name": "lccc",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "silver/lccc",
+      "license": "MIT（原始仓库 thu-coai/lccc）",
+      "fields": [
+        "dialog"
+      ],
+      "format": "jsonl.gz",
+      "adapter": "lccc_gz",
+      "files": [
+        {
+          "path": "lccc_base_train.jsonl.gz",
+          "url": "https://hf-mirror.com/datasets/silver/lccc/resolve/main/lccc_base_train.jsonl.gz",
+          "cache": "data/raw/files/lccc/lccc_base_train.jsonl.gz"
+        }
+      ],
+      "est_tokens": 250000000,
+      "quota_tokens": 250000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "LCCC 真实微博多轮日常对话（base_train），清洗后贴近生活；自动去除中文词间空格。"
+    },
+    {
+      "name": "zhihu_kol",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "wangrui6/Zhihu-KOL",
+      "license": "以仓库说明为准",
+      "fields": [
+        "INSTRUCTION",
+        "RESPONSE",
+        "SOURCE",
+        "METADATA"
+      ],
+      "format": "parquet",
+      "adapter": "zhihu_kol_parquet",
+      "files": [
+        {
+          "path": "data/train-00000-of-00005-a1278ede4e8c5cdb.parquet",
+          "url": "https://hf-mirror.com/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00000-of-00005-a1278ede4e8c5cdb.parquet",
+          "cache": "data/raw/files/zhihu_kol/train-00000.parquet"
+        },
+        {
+          "path": "data/train-00001-of-00005-1fc2da944397e9c2.parquet",
+          "url": "https://hf-mirror.com/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00001-of-00005-1fc2da944397e9c2.parquet",
+          "cache": "data/raw/files/zhihu_kol/train-00001.parquet"
+        },
+        {
+          "path": "data/train-00002-of-00005-68ced004a1458143.parquet",
+          "url": "https://hf-mirror.com/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00002-of-00005-68ced004a1458143.parquet",
+          "cache": "data/raw/files/zhihu_kol/train-00002.parquet"
+        },
+        {
+          "path": "data/train-00003-of-00005-1dae36b67c12169f.parquet",
+          "url": "https://hf-mirror.com/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00003-of-00005-1dae36b67c12169f.parquet",
+          "cache": "data/raw/files/zhihu_kol/train-00003.parquet"
+        },
+        {
+          "path": "data/train-00004-of-00005-c374cc9fbda9fda7.parquet",
+          "url": "https://hf-mirror.com/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00004-of-00005-c374cc9fbda9fda7.parquet",
+          "cache": "data/raw/files/zhihu_kol/train-00004.parquet"
+        }
+      ],
+      "est_tokens": 300000000,
+      "quota_tokens": 300000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "Zhihu-KOL 真实知乎问答（约 100 万条），人工撰写，覆盖生活、职场、情感、学习等场景。"
+    },
+    {
+      "name": "moss_003_general",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "fnlp/moss-003-sft-data",
+      "license": "CC-BY-4.0",
+      "fields": [
+        "conversation_id",
+        "meta_instruction",
+        "num_turns",
+        "chat"
+      ],
+      "format": "zip_jsonl",
+      "adapter": "moss_zip_jsonl",
+      "files": [
+        {
+          "path": "moss-003-sft-no-tools.jsonl.zip",
+          "url": "https://hf-mirror.com/datasets/fnlp/moss-003-sft-data/resolve/main/moss-003-sft-no-tools.jsonl.zip",
+          "cache": "data/raw/files/moss_003/moss-003-sft-no-tools.jsonl.zip"
+        }
+      ],
+      "est_tokens": 400000000,
+      "quota_tokens": 400000000,
+      "quota_samples": null,
+      "priority": 1,
+      "enabled": true,
+      "notes": "MOSS-003 无插件真实用户对话（写作/角色扮演/代码/头脑风暴/复杂指令等），只取纯对话部分，剔除 MOSS 内部 meta_instruction。"
+    },
+    {
+      "name": "tiger_sft_zh",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "TigerResearch/sft_zh",
+      "license": "以仓库说明为准",
+      "fields": [
+        "instruction",
+        "input",
+        "output"
+      ],
+      "format": "jsonl",
+      "adapter": "instruction_jsonl",
+      "files": [
+        {
+          "path": "tigerbot-zhihu-zh-10k.json",
+          "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-zhihu-zh-10k.json"
+        },
+        {
+          "path": "tigerbot-hc3-zh-12k.json",
+          "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-hc3-zh-12k.json"
+        },
+        {
+          "path": "tigerbot-wiki-qa-zh-1k.json",
+          "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-wiki-qa-zh-1k.json"
+        },
+        {
+          "path": "tigerbot-book-qa-1k.json",
+          "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-book-qa-1k.json"
+        },
+        {
+          "path": "tigerbot-superclue-c3-zh-5k.json",
+          "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-superclue-c3-zh-5k.json"
+        },
+        {
+          "path": "tigerbot-riddle-qa-1k.json",
+          "url": "https://hf-mirror.com/datasets/TigerResearch/sft_zh/resolve/main/tigerbot-riddle-qa-1k.json"
+        }
+      ],
+      "est_tokens": 60000000,
+      "quota_tokens": 60000000,
+      "quota_samples": null,
+      "priority": 2,
+      "enabled": true,
+      "notes": "TigerBot 中文真实子集（知乎问答、HC3 人机对话、百科/书籍问答、C3、谜语）；明确跳过 tigerbot-alpaca-zh-0.5m 模板化合成数据。"
+    },
+    {
+      "name": "olcc",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "lorinma/BAAI_OL-CC",
+      "license": "以仓库说明为准",
+      "fields": [
+        "conversations"
+      ],
+      "format": "jsonl",
+      "adapter": "sharegpt_jsonl",
+      "files": [
+        {
+          "path": "BAAI_OL-CC_QA_sharegpt_10006.jsonl",
+          "url": "https://hf-mirror.com/datasets/lorinma/BAAI_OL-CC/resolve/main/BAAI_OL-CC_QA_sharegpt_10006.jsonl"
+        },
+        {
+          "path": "BAAI_OL-CC_Q_sharegpt_1649.jsonl",
+          "url": "https://hf-mirror.com/datasets/lorinma/BAAI_OL-CC/resolve/main/BAAI_OL-CC_Q_sharegpt_1649.jsonl"
+        }
+      ],
+      "est_tokens": 15000000,
+      "quota_tokens": 15000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "BAAI OL-CC 中文在线社区真实问答，覆盖生活与知识场景。"
+    },
+    {
+      "name": "oasst1_zh",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "OpenAssistant/oasst1",
+      "license": "Apache-2.0",
+      "fields": [
+        "message_id",
+        "parent_id",
+        "text",
+        "role",
+        "lang",
+        "message_tree_id",
+        "rank"
+      ],
+      "format": "parquet",
+      "adapter": "oasst_parquet",
+      "files": [
+        {
+          "path": "data/train-00000-of-00001-b42a775f407cee45.parquet",
+          "url": "https://hf-mirror.com/datasets/OpenAssistant/oasst1/resolve/main/data/train-00000-of-00001-b42a775f407cee45.parquet",
+          "cache": "data/raw/files/oasst1/train.parquet"
+        }
+      ],
+      "est_tokens": 20000000,
+      "quota_tokens": 20000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "OpenAssistant OASST1 人工撰写对话，只保留 lang=zh 的中文树路径。"
+    },
+    {
+      "name": "dolly_15k",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "databricks/databricks-dolly-15k",
+      "license": "CC-BY-SA-3.0",
+      "fields": [
+        "instruction",
+        "context",
+        "response",
+        "category"
+      ],
+      "format": "jsonl",
+      "adapter": "instruction_jsonl",
+      "files": [
+        {
+          "path": "databricks-dolly-15k.jsonl",
+          "url": "https://hf-mirror.com/datasets/databricks/databricks-dolly-15k/resolve/main/databricks-dolly-15k.jsonl"
+        }
+      ],
+      "est_tokens": 5000000,
+      "quota_tokens": 5000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "Databricks Dolly-15k 人工撰写英文指令，覆盖 7 类任务，作为小比例人工数据补充。"
+    },
+    {
+      "name": "alpaca_zh",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "shibing624/alpaca-zh",
+      "license": "以仓库说明为准",
+      "fields": [
+        "instruction",
+        "input",
+        "output"
+      ],
+      "format": "json_array",
+      "adapter": "instruction_json_array",
+      "files": [
+        {
+          "path": "alpaca_gpt4_data_zh.json",
+          "url": "https://hf-mirror.com/datasets/shibing624/alpaca-zh/resolve/main/alpaca_gpt4_data_zh.json"
+        }
+      ],
+      "est_tokens": 15000000,
+      "quota_tokens": 15000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "Alpaca-zh 小规模多任务指令数据，非模板，作为补充。"
+    },
+    {
+      "name": "coig_leetcode",
+      "layer": "A",
+      "kind": "general_chat",
+      "platform": "huggingface",
+      "repo": "BAAI/COIG",
+      "license": "以仓库说明为准",
+      "fields": [
+        "instruction",
+        "input",
+        "output"
+      ],
+      "format": "jsonl",
+      "adapter": "instruction_jsonl",
+      "files": [
+        {
+          "path": "leetcode_instructions.jsonl",
+          "url": "https://hf-mirror.com/datasets/BAAI/COIG/resolve/main/leetcode_instructions.jsonl"
+        }
+      ],
+      "est_tokens": 20000000,
+      "quota_tokens": 20000000,
+      "quota_samples": null,
+      "priority": 3,
+      "enabled": true,
+      "notes": "COIG LeetCode 编程题讲解，补充代码场景；非模板化。"
     },
     {
       "name": "skypile",
@@ -1122,12 +1478,12 @@
       "format": "jsonl",
       "adapter": "local_generated",
       "files": [],
-      "est_tokens": 8000000,
-      "quota_tokens": 8000000,
-      "quota_samples": 10000,
-      "priority": 1,
+      "est_tokens": 2400000,
+      "quota_tokens": 2400000,
+      "quota_samples": 3000,
+      "priority": 3,
       "enabled": true,
-      "notes": "本地合成工具调用与通用对话样本，由 gen_synth_tools.py 生成到 data/interim/synth_tools.jsonl。"
+      "notes": "本地合成的工具调用格式锚点；配额已从 10000 降到 3000，避免模板化数据占比过高。"
     },
     {
       "name": "distill_offline",
