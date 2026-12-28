@@ -44,7 +44,17 @@ from model.tokenizer_bpe import ByteBPETokenizer  # noqa: E402
 
 IM_START = "<|im_start|>"
 IM_END = "<|im_end|>"
-DEFAULT_SYSTEM = "你是一个有用的编程助手。请用简洁、准确的中文回答。"
+DEFAULT_SYSTEM = (
+    "你是一个可以调用工具的助手，也是 CLI Coding Agent。"
+    "日常聊天自然简洁；写代码时严谨、完整、可运行。"
+)
+DEFAULT_SYSTEM_NO_TOOLS = (
+    "你是一个 CLI Coding Agent。日常聊天自然简洁；写代码时严谨、完整、可运行。"
+)
+TOOL_SYSTEM_SUFFIX = (
+    '需要时请使用格式 <tool_call>{"name":"...","arguments":{...}}</tool_call> 调用工具，'
+    "然后根据工具结果回答。可用工具：calculator、list_dir、read_file、write_file。"
+)
 TOOL_CALL_RE = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
 CKPT_CANDIDATES = [
     "outputs_big/sft_moe.pt",
@@ -679,11 +689,14 @@ def main() -> None:
 
     tools_json = json.dumps(compact_tools_schema(TOOLS), ensure_ascii=False, separators=(",", ":"))
     base_system = args.system
+    if args.no_tools and base_system == DEFAULT_SYSTEM:
+        base_system = DEFAULT_SYSTEM_NO_TOOLS
     if not args.no_tools:
         base_system = (
             base_system
-            + '\n需要时用 <tool_call>{"name":"...","arguments":{...}}</tool_call> 调用工具，'
-            + "然后根据工具结果回答。可用工具（JSON）："
+            + "\n"
+            + TOOL_SYSTEM_SUFFIX
+            + "\n可用工具（JSON）："
             + tools_json
         )
 
