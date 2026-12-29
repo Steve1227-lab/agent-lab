@@ -173,6 +173,27 @@ class PackedTokens:
         self._epoch_buf = torch.empty(0, dtype=torch.long)
         self._epoch_buf_pos = 0
 
+    def skip_epoch_tokens(self, n: int) -> None:
+        """快进 epoch 采样器 n 个 token，用于断点续训时接上原来的数据位置。"""
+        while n > 0:
+            if self._epoch_buf_pos < len(self._epoch_buf):
+                take = min(n, len(self._epoch_buf) - self._epoch_buf_pos)
+                self._epoch_buf_pos += take
+                n -= take
+                continue
+            if self._epoch_pos >= len(self._epoch_order):
+                self._epoch_order = list(range(len(self.docs)))
+                self._epoch_rng.shuffle(self._epoch_order)
+                self._epoch_pos = 0
+            doc_offset, doc_len = self.docs[self._epoch_order[self._epoch_pos]]
+            self._epoch_pos += 1
+            if n >= doc_len:
+                n -= doc_len
+                continue
+            self._epoch_buf = self._read_tokens(doc_offset + n, doc_len - n)
+            self._epoch_buf_pos = 0
+            n = 0
+
     def next_epoch_batch(self, batch_size: int, seq_len: int) -> torch.Tensor:
         """从打乱后的文档流中顺序取 (B, seq_len + 1)，跨文档拼接且不重复丢弃 token。"""
         need = seq_len + 1
@@ -440,7 +461,14 @@ def main() -> None:
 
     packed.reset_epoch(seed)
     if args.data_order == "epoch":
-        print("采样顺序: epoch（按打乱后的文档顺序完整覆盖所有已打包数据）")
+        if start_step > 0:
+            skipped = start_step * args.grad_accum * batch_size * (seq_len + 1)
+            packed.skip_epoch_tokens(skipped)
+            print(
+                f"采样顺序: epoch（已快进 {skipped:,} token，接续 step={start_step} 的位置）"
+            )
+        else:
+            print("采样顺序: epoch（按打乱后的文档顺序完整覆盖所有已打包数据）")
     else:
         print("采样顺序: random（有放回随机采样）")
 
