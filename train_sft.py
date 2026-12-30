@@ -7,6 +7,7 @@
 - 因果 LM 或简单 assistant-only loss mask（默认开启，--no-loss-mask 关闭）
 - 通用/工具按比例混合采样（--general-ratio，默认 0.65）
 - OOM 自动降级并提示
+- 默认输出到 outputs_sft/，CLI 会自动优先加载该目录的 SFT checkpoint
 
 用法：
     python train_sft.py --model dense --init-from outputs/pretrain_dense.pt --steps 200
@@ -450,7 +451,7 @@ def main() -> None:
     parser.add_argument("--log-every", type=int, default=10)
     parser.add_argument("--grad-checkpoint", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output-dir", default="outputs")
+    parser.add_argument("--output-dir", default="outputs_sft")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     args = parser.parse_args()
 
