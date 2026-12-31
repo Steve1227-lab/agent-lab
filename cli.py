@@ -2,7 +2,7 @@
 
 用法：
     python cli.py                         # 自动寻找 SFT/预训练 checkpoint
-    python cli.py --ckpt outputs_sft/sft_moe.pt
+    python cli.py --ckpt outputs_sft_rope/sft_moe.pt
     python cli.py --once "用 Python 写一个快排"
     python cli.py --no-tools              # 关闭工具调用
 
@@ -57,6 +57,10 @@ TOOL_SYSTEM_SUFFIX = (
 )
 TOOL_CALL_RE = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
 CKPT_CANDIDATES = [
+    "outputs_sft_rope/sft_moe.pt",
+    "outputs_sft_rope/sft_dense.pt",
+    "outputs_sft_rope/sft_moe_latest.pt",
+    "outputs_sft_rope/sft_dense_latest.pt",
     "outputs_sft/sft_moe.pt",
     "outputs_sft/sft_dense.pt",
     "outputs_sft/sft_moe_latest.pt",
@@ -65,6 +69,7 @@ CKPT_CANDIDATES = [
     "outputs_big/sft_dense.pt",
     "outputs/sft_moe.pt",
     "outputs/sft_dense.pt",
+    "outputs_rope/pretrain_moe.pt",
     "outputs/pretrain_moe.pt",
     "outputs_big/pretrain_moe.pt",
 ]

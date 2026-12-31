@@ -7,7 +7,7 @@
 - 因果 LM 或简单 assistant-only loss mask（默认开启，--no-loss-mask 关闭）
 - 通用/工具按比例混合采样（--general-ratio，默认 0.65）
 - OOM 自动降级并提示
-- 默认输出到 outputs_sft/，CLI 会自动优先加载该目录的 SFT checkpoint
+- 默认输出到 outputs_sft/；长上下文 RoPE 模型建议输出到 outputs_sft_rope/，CLI 会优先加载该目录
 
 用法：
     python train_sft.py --model dense --init-from outputs/pretrain_dense.pt --steps 200
